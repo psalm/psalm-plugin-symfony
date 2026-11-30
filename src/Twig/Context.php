@@ -103,10 +103,10 @@ final class Context
 
     /** The prefix Twig gives the names it reserves (Twig\Node\Expression\TempNameExpression::RESERVED_NAME_PREFIX) */
     private const RESERVED_NAME_PREFIX = "\u{035C}";
-    /** the most methods, a method and its overrides, a method call or an attribute of an object is linked to (see getMethodCallTaintDestination() and getMethodReturns()) */
+    /** the most methods, a method and its overrides, a method call or an attribute of an object is linked to on its own (see getMethodCallTaintDestination() and getMethodReturns()), and the most classes the objects of a type are read of (see getTypesAttribute()) */
     private const MAX_CALLED_METHODS = 8;
 
-    /** the most attributes of a chain, `variable.a.b.c`, whose objects the analysis resolves (see getAttributePath()), also through the variables set to a chain or looping over one (see getTemplateReads()) */
+    /** the most attributes of a chain, `variable.a.b.c`, whose objects the analysis resolves, also through the variables set to a chain or looping over one (see getTemplateReads()): those of a longer one can be of any class (see getBaseAttribute()) */
     private const MAX_ATTRIBUTE_DEPTH = 3;
 
     /** the attribute of a chain whose name is only known when rendering: any public property or method (see getAttributePath()) */
@@ -233,6 +233,9 @@ final class Context
 
     /** @var array<string, DataFlowNode> attribute => what Twig gives for it from an object of any class (see getAnyObjectAttribute()) */
     private static array $anyObjectAttributes = [];
+
+    /** @var array<string, DataFlowNode> lowercase method name => what the methods of that name of every class return (see getAnyMethodReturn()) */
+    private static array $anyMethodReturns = [];
 
     /** @var array<string, list<string>>|null property name => the classes whose objects have a public or a magic property of that name (see getPropertyClasses()) */
     private static ?array $propertyClasses = null;
@@ -372,21 +375,39 @@ final class Context
      */
     public function getObjectAttributeSources(NameExpression $variable, array $path): array
     {
-        $nodes = [];
-        foreach ($this->getAttributeBases((string) $variable->getAttribute('name')) as $base) {
-            $nodes[] = $node = self::getAttributeNode($base, implode('.', $path));
-            $this->taint->addNode($node);
+        return array_map(
+            fn (string $base): DataFlowNode => $this->getBaseAttribute($base, $path),
+            $this->getAttributeBases((string) $variable->getAttribute('name')),
+        );
+    }
+
+    /**
+     * The node of the chain of attributes $path of the objects of $base (see getAttributeBase()). The analysis doesn't
+     * resolve the objects of a chain of more than MAX_ATTRIBUTE_DEPTH attributes, with those of $base, nor those of the
+     * items of items: they can be of any class.
+     *
+     * @param non-empty-list<string> $path
+     */
+    private function getBaseAttribute(string $base, array $path): DataFlowNode
+    {
+        // the template, then the variable, or the macro and its parameter, then the attributes
+        $chain = (string) strrchr($base, '#');
+        $depth = substr_count($chain, '.') - (str_starts_with($chain, '#_self.') ? 1 : 0);
+        if (null !== $this->codebase && (self::MAX_ATTRIBUTE_DEPTH < $depth + \count($path) || str_contains($chain, '[][]'))) {
+            return self::getAnyObjectAttribute($this->codebase, $this->taint, $path[\count($path) - 1]);
         }
 
-        return $nodes;
+        $node = self::getAttributeNode($base, implode('.', $path));
+        $this->taint->addNode($node);
+
+        return $node;
     }
 
     /**
      * The variable whose objects $expression, `variable.a.b(...)`, reads a chain of attributes of, and that chain:
      * `a`, then `b()` of what `a` gives (`()` for a method call). An attribute whose name is only known when rendering,
      * `attribute(variable, name)`, is `*`: any of them (see getObjectAttribute()). A key read like `variable['a']`, which
-     * an array or an ArrayAccess has, is `a{}`. Null for an attribute of something else than a variable, or for a chain
-     * of more than MAX_ATTRIBUTE_DEPTH attributes.
+     * an array or an ArrayAccess has, is `a{}`. Null for an attribute of something else than a variable.
      *
      * @return array{NameExpression, non-empty-list<string>}|null
      */
@@ -408,9 +429,7 @@ final class Context
 
         $path = array_reverse($path);
 
-        return \count($path) <= self::MAX_ATTRIBUTE_DEPTH && $node instanceof NameExpression && !$node instanceof AssignNameExpression
-            ? [$node, $path]
-            : null;
+        return $node instanceof NameExpression && !$node instanceof AssignNameExpression ? [$node, $path] : null;
     }
 
     /**
@@ -2004,8 +2023,8 @@ final class Context
     /**
      * The bases of the attributes of the objects $value holds, or of its items if $isItem: if it is a variable or a
      * chain of attributes of one (see getObjectsPath()), those of the chain from the bases of the variable,
-     * `tpl#variable.a`, or `tpl#variable.a[]` for its items. Those of a chain longer than MAX_ATTRIBUTE_DEPTH have no
-     * sources (see getTemplateReads()).
+     * `tpl#variable.a`, or `tpl#variable.a[]` for its items. The objects of a chain longer than MAX_ATTRIBUTE_DEPTH
+     * can be of any class (see getBaseAttribute()).
      *
      * @return list<string>
      */
@@ -2425,10 +2444,8 @@ final class Context
         foreach ($bases as $base) {
             foreach ($asItems ? ['' => '[]'] : ['' => '', '[]' => '[]'] as $items => $destinationItems) {
                 foreach ($paths as $path) {
-                    $attribute = implode('.', $path);
-                    $source = self::getAttributeNode($base.$items, $attribute);
-                    $destination = self::getAttributeNode($destinationBase.$destinationItems, $attribute);
-                    $this->taint->addNode($source);
+                    $source = $this->getBaseAttribute($base.$items, $path);
+                    $destination = self::getAttributeNode($destinationBase.$destinationItems, implode('.', $path));
                     $this->taint->addNode($destination);
                     $this->taint->addPath($source, $destination, 'arg');
                 }
@@ -2578,7 +2595,8 @@ final class Context
     {
         $sources = [];
         $classes = self::uniqueClasses(self::getTypesClasses($codebase, $types, $storage));
-        foreach (self::MAX_CALLED_METHODS < \count($classes) ? [] : $classes as $class) {
+        // too many classes: an object of any of them can be of any class
+        foreach (self::MAX_CALLED_METHODS < \count($classes) ? [self::ANY_CLASS] : $classes as $class) {
             $source = self::getObjectAttribute($codebase, $graph, $class, $path);
             if (null !== $source) {
                 $sources[$source->id] = $source;
@@ -3334,8 +3352,9 @@ final class Context
 
     /**
      * The nodes of what a PHP call of the method $methodName on an object of the class of $storage returns: those of
-     * the method and, if it has few of them (at most MAX_CALLED_METHODS methods in all), of its overrides. Linking a
-     * call to the bodies of many classes makes the resolution of the taint graph explode.
+     * the method and of its overrides. Linking a call to the bodies of many classes makes the resolution of the taint
+     * graph explode: if there are more than MAX_CALLED_METHODS methods in all, the node of what any method of that name
+     * returns stands for the overrides (see getAnyMethodReturn()).
      *
      * A method whose calls Psalm specializes returns to each PHP call what that call gives it (see
      * getCallSpecialization()), so the attribute takes its return specialized to a call of its own: at the
@@ -3367,7 +3386,7 @@ final class Context
         }
 
         if (self::MAX_CALLED_METHODS < \count($returns)) {
-            return [$return];
+            return [$return, self::getAnyMethodReturn($codebase, $graph, $methodName)];
         }
 
         foreach ($returns as $override) {
@@ -3375,6 +3394,27 @@ final class Context
         }
 
         return $returns;
+    }
+
+    /**
+     * The node of what the public methods named $methodName of every class return (see getMethodReturns()), which all
+     * the methods with more overrides than MAX_CALLED_METHODS share.
+     */
+    private static function getAnyMethodReturn(Codebase $codebase, TaintFlowGraph $graph, string $methodName): DataFlowNode
+    {
+        if (isset(self::$anyMethodReturns[$methodName])) {
+            return self::$anyMethodReturns[$methodName];
+        }
+
+        $node = DataFlowNode::getForPropertyFetch(self::ANY_CLASS.'::'.$methodName);
+        $graph->addNode($node);
+        foreach (self::getMethodsByName($codebase)[$methodName] ?? [] as [$methodId, $method]) {
+            $return = DataFlowNode::getForMethodReturn($methodId, $method, self::getCallSpecialization($codebase, $graph, $method, $method->location));
+            $graph->addNode($return);
+            $graph->addPath($return, $node, 'arg');
+        }
+
+        return self::$anyMethodReturns[$methodName] = $node;
     }
 
     /**
