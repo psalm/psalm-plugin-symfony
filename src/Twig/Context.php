@@ -55,17 +55,22 @@ use Psalm\Type\Union;
 use Twig\Environment;
 use Twig\Error\Error;
 use Twig\Extension\CoreExtension;
+use Twig\Markup;
 use Twig\Node\EmbedNode;
 use Twig\Node\Expression\AbstractExpression;
 use Twig\Node\Expression\ArrayExpression;
 use Twig\Node\Expression\ArrowFunctionExpression;
 use Twig\Node\Expression\AssignNameExpression;
+use Twig\Node\Expression\Binary\RangeBinary;
 use Twig\Node\Expression\ConstantExpression;
 use Twig\Node\Expression\FilterExpression;
 use Twig\Node\Expression\FunctionExpression;
 use Twig\Node\Expression\GetAttrExpression;
 use Twig\Node\Expression\MacroReferenceExpression;
 use Twig\Node\Expression\NameExpression;
+use Twig\Node\Expression\ReturnBoolInterface;
+use Twig\Node\Expression\ReturnNumberInterface;
+use Twig\Node\Expression\ReturnStringInterface;
 use Twig\Node\Expression\TestExpression;
 use Twig\Node\Expression\Unary\SpreadUnary;
 use Twig\Node\Expression\VariadicExpression;
@@ -90,10 +95,13 @@ use Twig\Util\CallableArgumentsExtractor;
  *     unkeyed: list<DataFlowNode>,
  *     whole: list<DataFlowNode>,
  *     objects: array<string, list<string>>,
+ *     unkeyedObjects: list<string>,
+ *     wholeObjects: list<string>,
  *     printed: array<string, list<DataFlowNode>>,
  * } the variables an include gives: the values of the keys of `with` by name, those of its keys the analysis can't
  *   tell, and the arrays it can't tell the keys of; and by name the bases of the attributes of the objects of the
- *   values of the keys of `with` (see getObjectsAttributeBases()), and what printing those set to a variable gives
+ *   values of the keys of `with` (see getObjectsAttributeBases()), those of the values of the keys the analysis can't
+ *   tell and those of the arrays it can't tell the keys of, and what printing those set to a variable gives
  *   (see taintPrintedVariable()), whose keyed values are then what the variable holds
  */
 final class Context
@@ -109,7 +117,7 @@ final class Context
     /** the most attributes of a chain, `variable.a.b.c`, whose objects the analysis resolves, also through the variables set to a chain or looping over one (see getTemplateReads()): those of a longer one can be of any class (see getBaseAttribute()) */
     private const MAX_ATTRIBUTE_DEPTH = 3;
 
-    /** the attribute of a chain whose name is only known when rendering: any public property or method (see getAttributePath()) */
+    /** the attribute of a chain whose name is only known when rendering: any public property or method (see getAttributeChain()) */
     private const ANY_ATTRIBUTE = '*';
 
     /** the class of the objects whose class the analysis can't tell (see getAnyObjectAttribute()) */
@@ -117,6 +125,9 @@ final class Context
 
     /** the filters returning an item of the array they are given */
     private const ITEM_FILTERS = ['first', 'last'];
+
+    /** the base of the attributes of the objects the analysis can't tell where they come from (see getBaseAttribute()) */
+    private const ANY_BASE = '*';
 
     /**
      * The taints the builtin strategies of the `escape` filter remove (see getEscapeTaintDestination()). `html`,
@@ -365,26 +376,26 @@ final class Context
     }
 
     /**
-     * The nodes of what the chain of attributes $path (see getAttributePath()) gives from the properties and the
-     * methods of the objects $variable holds: those of the classes of the values the variable is given, and of the
-     * objects their attributes give (see taintTemplateVariableAttributes()).
-     *
-     * @param non-empty-list<string> $path
+     * The nodes of what the chain of attributes $expression reads gives from the properties and the methods of the
+     * objects of what it reads it of (see getAttributeChain()): for a variable, those of the classes of the values it
+     * is given, and of the objects their attributes give (see taintTemplateVariableAttributes()).
      *
      * @return list<DataFlowNode>
      */
-    public function getObjectAttributeSources(NameExpression $variable, array $path): array
+    public function getObjectAttributeSources(GetAttrExpression $expression): array
     {
+        [$value, $path] = self::getAttributeChain($expression);
+
         return array_map(
             fn (string $base): DataFlowNode => $this->getBaseAttribute($base, $path),
-            $this->getAttributeBases((string) $variable->getAttribute('name')),
+            $this->getObjectsAttributeBases($value),
         );
     }
 
     /**
      * The node of the chain of attributes $path of the objects of $base (see getAttributeBase()). The analysis doesn't
      * resolve the objects of a chain of more than MAX_ATTRIBUTE_DEPTH attributes, with those of $base, nor those of the
-     * items of items: they can be of any class.
+     * items of items, nor those of ANY_BASE: they can be of any class.
      *
      * @param non-empty-list<string> $path
      */
@@ -393,7 +404,8 @@ final class Context
         // the template, then the variable, or the macro and its parameter, then the attributes
         $chain = (string) strrchr($base, '#');
         $depth = substr_count($chain, '.') - (str_starts_with($chain, '#_self.') ? 1 : 0);
-        if (null !== $this->codebase && (self::MAX_ATTRIBUTE_DEPTH < $depth + \count($path) || str_contains($chain, '[][]'))) {
+        // ANY_BASE, and what is read of it, has no template
+        if (null !== $this->codebase && ('' === $chain || self::MAX_ATTRIBUTE_DEPTH < $depth + \count($path) || str_contains($chain, '[][]'))) {
             return self::getAnyObjectAttribute($this->codebase, $this->taint, $path[\count($path) - 1]);
         }
 
@@ -404,14 +416,14 @@ final class Context
     }
 
     /**
-     * The variable whose objects $expression, `variable.a.b(...)`, reads a chain of attributes of, and that chain:
-     * `a`, then `b()` of what `a` gives (`()` for a method call). An attribute whose name is only known when rendering,
-     * `attribute(variable, name)`, is `*`: any of them (see getObjectAttribute()). A key read like `variable['a']`, which
-     * an array or an ArrayAccess has, is `a{}`. Null for an attribute of something else than a variable.
+     * What $expression, `variable.a.b(...)`, reads a chain of attributes of, and that chain: `a`, then `b()` of what `a`
+     * gives (`()` for a method call). An attribute whose name is only known when rendering, `attribute(variable, name)`,
+     * is `*`: any of them (see getObjectAttribute()). A key read like `variable['a']`, which an array or an ArrayAccess
+     * has, is `a{}`.
      *
-     * @return array{NameExpression, non-empty-list<string>}|null
+     * @return array{Node, non-empty-list<string>}
      */
-    public static function getAttributePath(GetAttrExpression $expression): ?array
+    private static function getAttributeChain(GetAttrExpression $expression): array
     {
         $path = [];
         $node = $expression;
@@ -427,7 +439,18 @@ final class Context
             $node = $node->getNode('node');
         } while ($node instanceof GetAttrExpression);
 
-        $path = array_reverse($path);
+        return [$node, array_reverse($path)];
+    }
+
+    /**
+     * The variable whose objects $expression reads a chain of attributes of, and that chain (see getAttributeChain()).
+     * Null for an attribute of something else than a variable.
+     *
+     * @return array{NameExpression, non-empty-list<string>}|null
+     */
+    private static function getAttributePath(GetAttrExpression $expression): ?array
+    {
+        [$node, $path] = self::getAttributeChain($expression);
 
         return $node instanceof NameExpression && !$node instanceof AssignNameExpression ? [$node, $path] : null;
     }
@@ -445,6 +468,10 @@ final class Context
     {
         if (isset($this->localVariables[$variableName])) {
             return $this->localAttributes[$variableName] ?? [];
+        }
+
+        if ('_context' === $variableName) {
+            return [self::ANY_BASE];
         }
 
         // a macro doesn't see the variables of the template
@@ -2021,21 +2048,163 @@ final class Context
     }
 
     /**
-     * The bases of the attributes of the objects $value holds, or of its items if $isItem: if it is a variable or a
-     * chain of attributes of one (see getObjectsPath()), those of the chain from the bases of the variable,
-     * `tpl#variable.a`, or `tpl#variable.a[]` for its items. The objects of a chain longer than MAX_ATTRIBUTE_DEPTH
-     * can be of any class (see getBaseAttribute()).
+     * The bases of the attributes of the objects $value holds, or of its items if $isItem. For each value it can be (see
+     * getValueBranches()): if it is a variable or a chain of attributes of one (see getObjectsPath()), those of the chain
+     * from the bases of the variable, `tpl#variable.a`, or `tpl#variable.a[]` for its items. The objects of a chain
+     * longer than MAX_ATTRIBUTE_DEPTH can be of any class (see getBaseAttribute()), as those of anything else that may
+     * hold objects, what a filter returns or an array of the template: ANY_BASE.
      *
      * @return list<string>
      */
     public function getObjectsAttributeBases(Node $value, bool $isItem = false): array
     {
-        $objects = self::getObjectsPath($value);
+        $bases = [];
+        foreach (self::getValueBranches($value, $isItem) as [$branch, $isBranchItem]) {
+            $objects = null === $branch ? null : self::getObjectsPath($branch);
+            if (null !== $objects) {
+                foreach ($this->getAttributeBases((string) $objects[0]->getAttribute('name')) as $base) {
+                    $bases[] = implode('.', [$base, ...$objects[1]]).($isBranchItem ? '[]' : '');
+                }
+            } elseif (null === $branch || $this->mayHoldObjects($branch)) {
+                $bases[] = self::ANY_BASE;
+            }
+        }
 
-        return null === $objects ? [] : array_map(
-            static fn (string $base): string => implode('.', [$base, ...$objects[1]]).($isItem ? '[]' : ''),
-            $this->getAttributeBases((string) $objects[0]->getAttribute('name')),
-        );
+        return array_values(array_unique($bases));
+    }
+
+    /**
+     * The values $value, or its items if $isItem, can be, with whether they are the items of it: the branches of a
+     * condition, the value and the default of `default`, what the filters of Twig giving back the array they are given
+     * or items of it are given. Null for one whose objects the analysis can't tell.
+     *
+     * @return non-empty-list<array{Node|null, bool}>
+     */
+    private static function getValueBranches(Node $value, bool $isItem): array
+    {
+        // Twig >= 3.15 gives the value of a single `set` as a list of it
+        if (!$value instanceof AbstractExpression && 1 === \count($value) && $value->hasNode('0')) {
+            $value = $value->getNode('0');
+        }
+
+        if ($value->hasNode('test') && ($value->hasNode('left') || $value->hasNode('expr2'))) {
+            // `a ? b : c`, `a ?: b` or `a ?? b`, whose branches Twig >= 3.17 names left and right
+            [$left, $right] = $value->hasNode('expr2') ? ['expr2', 'expr3'] : ['left', 'right'];
+
+            return [...self::getValueBranches($value->getNode($left), $isItem), ...self::getValueBranches($value->getNode($right), $isItem)];
+        }
+
+        if (!$value instanceof FilterExpression) {
+            return [[$value, $isItem]];
+        }
+
+        $filter = self::getFilterName($value);
+        $node = $value->getNode('node');
+        $arguments = $value->hasNode('arguments') ? iterator_to_array($value->getNode('arguments'), false) : [];
+        if ('raw' === $filter) {
+            return self::getValueBranches($node, $isItem);
+        }
+
+        if ('default' === $filter) {
+            return self::getAllValueBranches([$node, ...$arguments], $isItem);
+        }
+
+        $twigFilter = $value->hasAttribute('twig_callable') ? $value->getAttribute('twig_callable') : null;
+        $callable = $twigFilter instanceof TwigFilter ? $twigFilter->getCallable() : null;
+        if (!\is_array($callable) || CoreExtension::class !== $callable[0]) {
+            return [[$value, $isItem]];
+        }
+
+        return match (true) {
+            // the keys are kept
+            \in_array($filter, ['filter', 'sort'], true) => self::getValueBranches($node, $isItem),
+            // the keys are not kept, only the items are those of the array
+            $isItem && \in_array($filter, ['reverse', 'shuffle', 'slice'], true) => self::getValueBranches($node, true),
+            $isItem && 'merge' === $filter => self::getAllValueBranches([$node, ...$arguments], true),
+            \in_array($filter, ['find', ...self::ITEM_FILTERS], true) => $isItem ? [[null, true]] : self::getValueBranches($node, true),
+            default => [[$value, $isItem]],
+        };
+    }
+
+    /**
+     * @param non-empty-list<Node> $values
+     *
+     * @return non-empty-list<array{Node|null, bool}>
+     */
+    private static function getAllValueBranches(array $values, bool $isItem): array
+    {
+        $branches = [];
+        foreach ($values as $value) {
+            $branches = [...$branches, ...self::getValueBranches($value, $isItem)];
+        }
+
+        return $branches;
+    }
+
+    /**
+     * Whether $value may be an object, or an array of objects: not a literal, an operation giving a string, a number or
+     * a boolean, an array of them, markup, or what a filter or a function returns whose PHP callables only return such
+     * values.
+     */
+    private function mayHoldObjects(Node $value): bool
+    {
+        if ($value instanceof ArrayExpression) {
+            foreach ($value->getKeyValuePairs() as ['value' => $item]) {
+                if ($this->mayHoldObjects($item)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if ($value instanceof FilterExpression || $value instanceof FunctionExpression) {
+            if (\in_array($value instanceof FilterExpression ? self::getFilterName($value) : $value->getAttribute('name'), ['e', 'escape', 'include', 'parent', 'block'], true)) {
+                return false;
+            }
+
+            $callable = $this->getTwigCallable($value)?->getCallable();
+            $targets = null === $this->codebase || null === $callable ? [] : self::getCallableTargets($this->codebase, $callable, $this->sourceContext->getPath());
+            foreach ($targets as [, $target]) {
+                if (null === $target->return_type || self::mayTypeHoldObjects($target->return_type)) {
+                    return true;
+                }
+            }
+
+            return [] === $targets;
+        }
+
+        if ($value instanceof NameExpression || $value instanceof GetAttrExpression) {
+            return true;
+        }
+
+        return !$value instanceof ConstantExpression
+            && !$value instanceof ReturnStringInterface
+            && !$value instanceof ReturnNumberInterface
+            && !$value instanceof ReturnBoolInterface
+            && !$value instanceof TestExpression
+            && !$value instanceof RangeBinary
+            && !$value instanceof ArrowFunctionExpression
+            && !$value instanceof MacroReferenceExpression;
+    }
+
+    /**
+     * Whether a value of $type may be an object, but for markup, or an array of objects.
+     */
+    private static function mayTypeHoldObjects(Union $type): bool
+    {
+        foreach ($type->getAtomicTypes() as $atomic) {
+            if ($atomic instanceof TArray || $atomic instanceof TKeyedArray) {
+                $value = $atomic instanceof TArray ? $atomic->type_params[1] : $atomic->getGenericValueType();
+                if (self::mayTypeHoldObjects($value)) {
+                    return true;
+                }
+            } elseif (self::mayBeObject($atomic) && !($atomic instanceof TNamedObject && Markup::class === $atomic->value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -2379,10 +2548,14 @@ final class Context
                 $this->taint->addPath($source, $destination, "arrayvalue-fetch-'".$variableName."'");
             }
 
-            $bases = $variables['objects'][$variableName] ?? [];
+            $bases = [
+                ...$variables['objects'][$variableName] ?? [],
+                ...$variables['unkeyedObjects'],
+                ...array_map(static fn (string $base): string => $base.'.'.$variableName.'{}', $variables['wholeObjects']),
+            ];
             if ($withContext && !isset($variables['keyed'][$variableName])) {
                 $channels = [$this->getObjectVariable($variableName, $includeNode), $this->getPrintedVariable($variableName, $includeNode)];
-                $bases = $this->getAttributeBases($variableName);
+                $bases = [...$bases, ...$this->getAttributeBases($variableName)];
             }
 
             if (null !== $channels) {
@@ -2581,7 +2754,7 @@ final class Context
     }
 
     /**
-     * The nodes of what Twig gives for the chain of attributes $path (see getAttributePath()) from the values of $types,
+     * The nodes of what Twig gives for the chain of attributes $path (see getAttributeChain()) from the values of $types,
      * declared by the class of $storage: from an object, what it gives from an object of its class (see
      * getObjectAttribute()), and from an array, what it gives for the rest of the chain from the value of the key the
      * chain starts with. The value of the last key itself is fetched from the array (see PrintNodeAnalyzer).
@@ -2737,7 +2910,7 @@ final class Context
     }
 
     /**
-     * The node of what Twig gives for the chain of attributes $path (see getAttributePath()) from an object of $class.
+     * The node of what Twig gives for the chain of attributes $path (see getAttributeChain()) from an object of $class.
      *
      * For an attribute (`name`, or `name()` for a method call), see Twig's CoreExtension::getAttribute(): a public
      * property `name`, or else what its public method `name`, or else `getName`, `isName` and `hasName`, return, as
@@ -3141,7 +3314,7 @@ final class Context
     }
 
     /**
-     * The types of what Twig gives for the attribute $attribute (see getAttributePath()) of an object of the class of
+     * The types of what Twig gives for the attribute $attribute (see getAttributeChain()) of an object of the class of
      * $storage (see getObjectAttribute()): the declared type of the public property, or else of the magic property and
      * the declared return types of the methods, the declared return types of the magic methods and the types the
      * providers give. Anything, if it isn't declared. For `name[]`, the types of the items of these types (see
@@ -3510,18 +3683,31 @@ final class Context
         }
         self::$templateMacros[$templateName] = $macros;
         /**
-         * The chains of attributes of variables of the context giving the objects of $value, a variable or a chain of
-         * attributes of one: those giving the objects of the variable, followed by the chain.
+         * The chains of attributes of variables of the context giving the objects of $value, or of its items if $isItem,
+         * which can be variables or chains of attributes of them (see getValueBranches()): those giving the objects of
+         * the variable, followed by the chain.
          *
          * @return list<list<string>>
          */
-        $getChains = static function (Node $value) use (&$chains): array {
-            $objects = self::getObjectsPath($value);
+        $getChains = static function (Node $value, bool $isItem = false) use (&$chains): array {
+            $valueChains = [];
+            foreach (self::getValueBranches($value, $isItem) as [$branch, $isBranchItem]) {
+                $objects = null === $branch ? null : self::getObjectsPath($branch);
+                if (null === $objects) {
+                    continue;
+                }
 
-            return null === $objects ? [] : array_map(
-                static fn (array $prefix): array => [...$prefix, ...$objects[1]],
-                [[], ...array_values($chains[(string) $objects[0]->getAttribute('name')] ?? [])],
-            );
+                foreach ([[], ...array_values($chains[(string) $objects[0]->getAttribute('name')] ?? [])] as $prefix) {
+                    $chain = [...$prefix, ...$objects[1]];
+                    if ($isBranchItem && [] !== $chain) {
+                        $chain[] = array_pop($chain).'[]';
+                    }
+
+                    $valueChains[] = $chain;
+                }
+            }
+
+            return $valueChains;
         };
         /**
          * Reads the chains $paths of the objects the chains $prefixes give.
@@ -3560,15 +3746,11 @@ final class Context
                 return;
             }
 
-            foreach ($getChains($value) as $chain) {
+            foreach ($getChains($value, $isItem) as $chain) {
                 // a variable set to a variable, or looping over one, has its attributes: only a chain is a prefix, if
                 // it leaves room for one more attribute
                 if ([] === $chain || self::MAX_ATTRIBUTE_DEPTH <= \count($chain)) {
                     continue;
-                }
-
-                if ($isItem) {
-                    $chain[] = array_pop($chain).'[]';
                 }
 
                 $chains[(string) $variable->getAttribute('name')][implode('.', $chain)] = $chain;
@@ -3639,9 +3821,9 @@ final class Context
                 }
             }
 
-            $path = $node instanceof GetAttrExpression ? self::getAttributePath($node) : null;
-            if (null !== $path) {
-                $addAttributes($getChains($path[0]), [$path[1]]);
+            if ($node instanceof GetAttrExpression) {
+                [$value, $path] = self::getAttributeChain($node);
+                $addAttributes($getChains($value), [$path]);
             }
 
             if ($node instanceof ModuleNode) {
@@ -3668,7 +3850,18 @@ final class Context
                 foreach ($variables instanceof ArrayExpression ? $variables->getKeyValuePairs() : [] as ['key' => $key, 'value' => $value]) {
                     if ($key instanceof ConstantExpression) {
                         $keyed[(string) $key->getAttribute('value')] = true;
-                        $addIncludedAttributes($getChains($value), $includedReads['attributes']);
+                    }
+
+                    // the value of a key only known when rendering can be any variable
+                    $addIncludedAttributes($getChains($value), $includedReads['attributes']);
+                }
+
+                if (null !== $variables && !$variables instanceof ArrayExpression) {
+                    // the variables are the keys of what `with` is given
+                    foreach ($getChains($variables) as $chain) {
+                        foreach ($includedReads['variables'] as $variableName) {
+                            $addIncludedAttributes([[...$chain, $variableName.'{}']], $includedReads['attributes']);
+                        }
                     }
                 }
 
@@ -3707,7 +3900,7 @@ final class Context
     }
 
     /**
-     * The variable whose objects $value holds, and the chain of attributes of it (see getAttributePath()) giving them:
+     * The variable whose objects $value holds, and the chain of attributes of it (see getAttributeChain()) giving them:
      * none for the variable itself. Null if $value is something else. Twig >= 3.15 gives the value of a single `set`
      * as a list of it.
      *
