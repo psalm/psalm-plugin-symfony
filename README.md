@@ -189,6 +189,8 @@ A constant whose value Psalm does not know, like one defined at run time, takes 
 ```
 
 The filters, functions and tests a template calls, the methods it calls on its variables, and the arrow functions it gives them go through their PHP callables like PHP calls.
+A template the analyzer can't parse, like one using a filter of an extension it isn't given, raises an `UnanalyzedTwigTemplate` issue.
+
 The analyzer finds the callables in the extensions that the `twig` service of the `containerXml` adds, loaded by the `autoloader` of the Psalm configuration:
 
 ```php
