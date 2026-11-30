@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Psalm\SymfonyPsalmPlugin\Twig;
 
 use Psalm\Codebase;
+use Psalm\CodeLocation;
 use Psalm\Context as PsalmContext;
 use Psalm\Internal\Analyzer\FileAnalyzer;
+use Psalm\IssueBuffer;
+use Psalm\SymfonyPsalmPlugin\Issue\UnanalyzedTwigTemplate;
 use Twig\Environment;
 use Twig\Error\Error;
 use Twig\Extension\ExtensionInterface;
@@ -59,7 +62,13 @@ final class TemplateFileAnalyzer extends FileAnalyzer
             $tree = $twig->parse($twig->tokenize($twig_source));
         } catch (Error $error) {
             // e.g. a filter of an extension the analysis was not given
-            $this->project_analyzer->progress->warning(\sprintf('The taints of the Twig template %s are not analyzed: %s', $local_file_name, $error->getMessage()));
+            $line = max(1, $error->getTemplateLine());
+            $lines = explode("\n", $codebase->getFileContents($this->file_path));
+            $start = \strlen(implode("\n", \array_slice($lines, 0, $line - 1))) + (1 < $line ? 1 : 0);
+            IssueBuffer::maybeAdd(new UnanalyzedTwigTemplate(
+                $error->getRawMessage(),
+                new CodeLocation\Raw(implode("\n", $lines), $this->file_path, $this->file_name, $start, $start + \strlen($lines[$line - 1] ?? '')),
+            ));
 
             return;
         }
