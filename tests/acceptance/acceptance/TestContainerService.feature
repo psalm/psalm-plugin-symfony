@@ -1,4 +1,4 @@
-@symfony-4 @symfony-5 @symfony-6
+@symfony-common
 Feature: Test Container service
 
   Background:
@@ -17,11 +17,11 @@ Feature: Test Container service
 
       use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
-      class TestService extends KernelTestCase
+      final class TestService extends KernelTestCase
       {
         public function testService(): void
         {
-          $service = static::$container->get('dummy_private_service');
+          $service = static::getContainer()->get('dummy_private_service');
           trim($service->foo());
         }
       }
@@ -38,11 +38,11 @@ Feature: Test Container service
 
       use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
-      class TestService extends WebTestCase
+      final class TestService extends WebTestCase
       {
         public function testService(): void
         {
-          $service = static::$container->get('dummy_private_service');
+          $service = static::getContainer()->get('dummy_private_service');
           trim($service->foo());
         }
       }

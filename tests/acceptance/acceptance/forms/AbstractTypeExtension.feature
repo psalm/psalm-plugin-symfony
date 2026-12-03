@@ -1,4 +1,4 @@
-@symfony-5 @symfony-6
+@symfony-common
 Feature: FormType templates
 
   Background:
@@ -11,8 +11,12 @@ Feature: FormType templates
       use Symfony\Component\Form\AbstractTypeExtension;
       use Symfony\Component\Form\Extension\Core\Type\FormType;
 
-      class TestExtension extends AbstractTypeExtension
+      /**
+       * @extends AbstractTypeExtension<string>
+       */
+      final class TestExtension extends AbstractTypeExtension
       {
+          #[\Override]
           public static function getExtendedTypes(): iterable
           {
               yield FormType::class;
@@ -30,8 +34,12 @@ Feature: FormType templates
       use Symfony\Component\Form\AbstractTypeExtension;
       use Symfony\Component\Form\Extension\Core\Type\FormType;
 
-      class TestExtension extends AbstractTypeExtension
+      /**
+       * @extends AbstractTypeExtension<string>
+       */
+      final class TestExtension extends AbstractTypeExtension
       {
+          #[\Override]
           public static function getExtendedTypes(): iterable
           {
               yield \stdClass::class;
@@ -50,7 +58,7 @@ Feature: FormType templates
           """
       <?php
 
-      class User {}
+      final class User {}
 
       use Symfony\Component\Form\AbstractType;
       use Symfony\Component\Form\AbstractTypeExtension;
@@ -59,29 +67,33 @@ Feature: FormType templates
       use Symfony\Component\Form\FormBuilderInterface;
 
       /** @extends AbstractType<User> */
-      class UserType extends AbstractType {}
+      final class UserType extends AbstractType {}
 
       /** @extends AbstractTypeExtension<User> */
-      class UserTypeExtension extends AbstractTypeExtension
+      final class UserTypeExtension extends AbstractTypeExtension
       {
+          #[\Override]
           public function buildForm(FormBuilderInterface $builder, array $options): void
           {
               $buildFormUser = $builder->getData();
               /** @psalm-trace $buildFormUser */
           }
 
+          #[\Override]
           public function buildView(FormView $view, FormInterface $form, array $options): void
           {
               $buildViewUser = $form->getData();
               /** @psalm-trace $buildViewUser */
           }
 
+          #[\Override]
           public function finishView(FormView $view, FormInterface $form, array $options): void
           {
               $finishViewUser = $form->getData();
               /** @psalm-trace $finishViewUser */
           }
 
+          #[\Override]
           public static function getExtendedTypes(): iterable
           {
               yield UserType::class;

@@ -1,34 +1,53 @@
 {
     "name": "psalm/plugin-symfony",
     "description": "Psalm Plugin for Symfony",
-    "type": "psalm-plugin",
     "license": "MIT",
+    "type": "psalm-plugin",
     "authors": [
         {
             "name": "Farhad Safarov",
             "email": "farhad.safarov@gmail.com"
         }
     ],
+    "support": {
+        "issues": "https://github.com/psalm/psalm-plugin-symfony/issues",
+        "source": "https://github.com/psalm/psalm-plugin-symfony"
+    },
     "require": {
-        "php": "^7.1 || ^8.0",
+        "php": ">=8.2",
         "ext-simplexml": "*",
-        "symfony/framework-bundle": "^4.0 || ^5.0 || ^6.0",
-        "vimeo/psalm": "^4.12"
+        "psalm/psalm-plugin-api": "^0.4.2 || ^0.5",
+        "vimeo/psalm": "^7.13@stable || dev-master"
     },
     "require-dev": {
-        "symfony/form": "^4.0 || ^5.0 || ^6.0",
-        "doctrine/annotations": "^1.8",
-        "doctrine/orm": "^2.7",
-        "phpunit/phpunit": "~7.5 || ~9.5",
-        "symfony/cache-contracts": "^1.0 || ^2.0",
+        "doctrine/annotations": "^1.8 || ^2",
+        "doctrine/orm": "^2.9 || ^3.6",
+        "phpunit/phpunit": "^7.5 || ^9.5",
+        "symfony/cache-contracts": "^1.0 || ^2.0 || ^3.0",
         "symfony/console": "*",
-        "symfony/messenger": "^4.2 || ^5.0 || ^6.0",
-        "symfony/security-guard": "*",
-        "symfony/serializer": "^4.0 || ^5.0 || ^6.0",
+        "symfony/expression-language": "^5.0 || ^6.0 || ^7.0 || ^8.0",
+        "symfony/form": "^5.0 || ^6.0 || ^7.0 || ^8.0",
+        "symfony/framework-bundle": "^5.0 || ^6.0 || ^7.0 || ^8.0",
+        "symfony/messenger": "^5.0 || ^6.0 || ^7.0 || ^8.0",
+        "symfony/mime": "^5.0 || ^6.0 || ^7.0 || ^8.0",
+        "symfony/process": "^5.0 || ^6.0 || ^7.0 || ^8.0",
+        "symfony/security-core": "*",
+        "symfony/serializer": "^5.0 || ^6.0 || ^7.0 || ^8.0",
         "symfony/validator": "*",
         "twig/twig": "^2.10 || ^3.0",
-        "weirdan/codeception-psalm-module": "^0.13.1"
+        "weirdan/codeception-psalm-module": "dev-master"
     },
+    "conflict": {
+        "fidry/cpu-core-counter": "<1.2",
+        "symfony/expression-language": "<5.0",
+        "symfony/framework-bundle": "<5.0",
+        "twig/twig": "<3.12"
+    },
+    "suggest": {
+        "weirdan/doctrine-psalm-plugin": "If Doctrine is used, it is recommended install this plugin"
+    },
+    "minimum-stability": "beta",
+    "prefer-stable": true,
     "autoload": {
         "psr-4": {
             "Psalm\\SymfonyPsalmPlugin\\": "src"
@@ -36,37 +55,39 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "Psalm\\SymfonyPsalmPlugin\\Tests\\Acceptance\\": ["tests/acceptance/_support"],
-            "Psalm\\SymfonyPsalmPlugin\\Tests\\Fixture\\": ["tests/fixture"],
-            "Psalm\\SymfonyPsalmPlugin\\Tests\\": ["tests/unit"]
+            "Psalm\\SymfonyPsalmPlugin\\Tests\\": [
+                "tests/unit"
+            ],
+            "Psalm\\SymfonyPsalmPlugin\\Tests\\Acceptance\\": [
+                "tests/acceptance/_support"
+            ],
+            "Psalm\\SymfonyPsalmPlugin\\Tests\\Fixture\\": [
+                "tests/fixture"
+            ]
         }
     },
     "config": {
         "sort-packages": true
     },
     "extra": {
-        "psalm" : {
+        "psalm": {
             "pluginClass": "Psalm\\SymfonyPsalmPlugin\\Plugin"
         }
     },
     "scripts": {
+        "analyze": "psalm --find-dead-code --find-unused-psalm-suppress --long-progress",
         "check": [
             "@analyze",
             "@test"
         ],
-        "test": [
-            "@phpunit",
-            "@codeception"
-        ],
-        "analyze": "psalm --find-dead-code --find-unused-psalm-suppress --long-progress",
-        "phpunit": "phpunit --testdox",
         "codeception": [
             "codecept build",
             "codecept run -v -g symfony-common"
+        ],
+        "phpunit": "phpunit --testdox",
+        "test": [
+            "@phpunit",
+            "@codeception"
         ]
-    },
-    "suggest": {
-        "weirdan/doctrine-psalm-plugin": "If Doctrine is used, it is recommended install this plugin"
-    },
-    "minimum-stability": "beta"
+    }
 }

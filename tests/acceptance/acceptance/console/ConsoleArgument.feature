@@ -2,7 +2,8 @@
 Feature: ConsoleArgument
 
   Background:
-    Given I have Symfony plugin enabled
+    Given I have issue handler "UnusedVariable,MissingClassConstType" suppressed
+    And I have Symfony plugin enabled
     And I have the following code preamble
       """
       <?php
@@ -16,8 +17,9 @@ Feature: ConsoleArgument
   Scenario: Using argument mode other than defined constants raises issue
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->addArgument('required_string', 1, 'String required argument');
@@ -33,14 +35,26 @@ Feature: ConsoleArgument
   Scenario: Asserting arguments return types have inferred (without error)
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
-          $this->addArgument('required_string', InputArgument::REQUIRED);
+          $this->addArgument(
+            'required_string',
+            InputArgument::REQUIRED,
+            'description',
+            null,
+            [
+                'string1',
+                'string2',
+                'string3',
+            ]
+          );
           $this->addArgument('required_array', InputArgument::REQUIRED | InputArgument::IS_ARRAY);
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           /** @psalm-trace $arg1 */
@@ -63,8 +77,9 @@ Feature: ConsoleArgument
   Scenario: Asserting arguments return types have inferred (without error) using Definition array
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->setDefinition([
@@ -73,6 +88,7 @@ Feature: ConsoleArgument
           ]);
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           /** @psalm-trace $arg1 */
@@ -97,8 +113,9 @@ Feature: ConsoleArgument
       """
       use Symfony\Component\Console\Input\InputDefinition;
 
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->setDefinition(new InputDefinition([
@@ -107,6 +124,7 @@ Feature: ConsoleArgument
           ]));
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           /** @psalm-trace $arg1 */
@@ -129,15 +147,17 @@ Feature: ConsoleArgument
   Scenario: Asserting arguments return types have inferred with const name
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
         const FOO_ARGUMENT_NAME = 'foo_argument_name';
 
+        #[\Override]
         public function configure(): void
         {
           $this->addArgument(self::FOO_ARGUMENT_NAME, InputArgument::REQUIRED);
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           /** @psalm-trace $arg1 */
@@ -156,8 +176,9 @@ Feature: ConsoleArgument
   Scenario: Asserting string arguments return types have inferred
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this
@@ -168,9 +189,11 @@ Feature: ConsoleArgument
             ->addArgument('arg5', InputArgument::OPTIONAL, '', 'default value')
             ->addArgument('arg6', InputArgument::OPTIONAL)
             ->addArgument('arg7', InputArgument::OPTIONAL, '', null)
+            ->addArgument('arg8', InputArgument::REQUIRED, '', null)
           ;
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           /** @psalm-trace $arg1 */
@@ -194,6 +217,9 @@ Feature: ConsoleArgument
           /** @psalm-trace $arg7 */
           $arg7 = $input->getArgument('arg7');
 
+          /** @psalm-trace $arg8 */
+          $arg8 = $input->getArgument('arg8');
+
           return 0;
         }
       }
@@ -208,13 +234,15 @@ Feature: ConsoleArgument
       | Trace | $arg5: string       |
       | Trace | $arg6: null\|string |
       | Trace | $arg7: null\|string |
+      | Trace | $arg8: string       |
     And I see no other errors
 
   Scenario Outline: Asserting array arguments return types have inferred
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this
@@ -222,6 +250,7 @@ Feature: ConsoleArgument
           ;
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           /** @psalm-trace $arg1 */
@@ -245,7 +274,7 @@ Feature: ConsoleArgument
   Scenario: Assert using ternary operator as argument mode does not raise false positive
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
         private bool $foo;
 
@@ -254,11 +283,13 @@ Feature: ConsoleArgument
           $this->foo = $foo;
         }
 
+        #[\Override]
         public function configure(): void
         {
           $this->addArgument('arg', $this->foo ? InputArgument::REQUIRED : InputArgument::OPTIONAL);
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           /** @psalm-trace $arg */
@@ -273,3 +304,70 @@ Feature: ConsoleArgument
       | Type  | Message            |
       | Trace | $arg: null\|string |
     And I see no other errors
+
+  Scenario: Use suggested values for argument
+    Given I have the following code
+      """
+      final class MyCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->addArgument(
+            'format',
+            InputArgument::OPTIONAL,
+            'The format to use',
+            null,
+            [
+                'pdf',
+                'excel',
+                'csv',
+            ],
+          );
+        }
+
+        #[\Override]
+        public function execute(InputInterface $input, OutputInterface $output): int
+        {
+          return self::SUCCESS;
+        }
+      }
+      """
+    When I run Psalm
+    Then I see no errors
+
+  Scenario: Psalter replaces an integer argument mode with the InputArgument constants
+    Given I have the following code
+      """
+      final class MyCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->addArgument('arg', 5);
+        }
+      }
+      """
+    When I run Psalter fixing "InvalidConsoleArgumentValue"
+    Then I see the fixed code
+      """
+      $this->addArgument('arg', InputArgument::REQUIRED | InputArgument::IS_ARRAY);
+      """
+
+  Scenario: Psalter leaves an argument mode it cannot translate unchanged
+    Given I have the following code
+      """
+      final class MyCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->addArgument('arg', InputArgument::REQUIRED | 4);
+        }
+      }
+      """
+    When I run Psalter fixing "InvalidConsoleArgumentValue"
+    Then I see the fixed code
+      """
+      $this->addArgument('arg', InputArgument::REQUIRED | 4);
+      """

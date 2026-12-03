@@ -9,7 +9,9 @@ Feature: PropertyAccessorInterface
       <?php
 
       use Symfony\Component\PropertyAccess\PropertyAccess;
+      use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 
+      /** @var PropertyAccessorInterface $propertyAccessor createPropertyAccessor() returns the PropertyAccessor class before Symfony 7 */
       $propertyAccessor = PropertyAccess::createPropertyAccessor();
       """
 
@@ -20,15 +22,18 @@ Feature: PropertyAccessorInterface
 
       $propertyAccessor->setValue($company, 'name', 'Acme v2');
 
-      array_key_exists('name', $company);
+      /** @psalm-trace $company */
       """
     When I run Psalm
-    Then I see no errors
+    Then I see these errors
+      | Type  | Message         |
+      | Trace | $company: array |
+    And I see no other errors
 
   Scenario: Set value keeps object instance if an object is passed
     Given I have the following code
       """
-      class Company
+      final class Company
       {
           public string $name = 'Acme';
       }
@@ -36,28 +41,26 @@ Feature: PropertyAccessorInterface
 
       $propertyAccessor->setValue($company, 'name', 'Acme v2');
 
-      echo $company->name;
+      /** @psalm-trace $company */
       """
     When I run Psalm
-    Then I see no errors
+    Then I see these errors
+      | Type  | Message           |
+      | Trace | $company: Company |
+    And I see no other errors
 
   Scenario: Set value does not modify the propertyAccessor variable
     Given I have the following code
       """
-      use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
-
-      class Company
+      final class Company
       {
-          /**
-           * @var PropertyAccessorInterface
-           */
-          private $propertyAccessor;
-
-          public function __construct(PropertyAccessorInterface $propertyAccessor) {
-              $this->propertyAccessor = $propertyAccessor;
+          public function __construct(
+            private PropertyAccessorInterface $propertyAccessor,
+          ) {
           }
 
-          public function doThings(Company $thing): void {
+          public function doThings(Company $thing): void
+          {
               $this->propertyAccessor->setValue($thing, 'foo', 'bar');
               $this->propertyAccessor->setValue($thing, 'foo', 'bar');
           }

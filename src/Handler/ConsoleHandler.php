@@ -7,9 +7,13 @@ namespace Psalm\SymfonyPsalmPlugin\Handler;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
+use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
 use Psalm\CodeLocation;
+use Psalm\FileManipulation;
+use Psalm\Issue\CodeIssue;
 use Psalm\IssueBuffer;
+use Psalm\NodeTypeProvider;
 use Psalm\Plugin\EventHandler\AfterMethodCallAnalysisInterface;
 use Psalm\Plugin\EventHandler\Event\AfterMethodCallAnalysisEvent;
 use Psalm\StatementsSource;
@@ -21,28 +25,26 @@ use Psalm\Type\Atomic\TBool;
 use Psalm\Type\Atomic\TInt;
 use Psalm\Type\Atomic\TNull;
 use Psalm\Type\Atomic\TString;
+use Psalm\Type\MutableUnion;
 use Psalm\Type\Union;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
 use Webmozart\Assert\Assert;
 
-class ConsoleHandler implements AfterMethodCallAnalysisInterface
+final class ConsoleHandler implements AfterMethodCallAnalysisInterface
 {
     /**
      * @var Union[]
      */
-    private static $arguments = [];
+    private static array $arguments = [];
     /**
      * @var Union[]
      */
-    private static $options = [];
+    private static array $options = [];
 
-    /**
-     * {@inheritdoc}
-     */
+    #[\Override]
     public static function afterMethodCallAnalysis(AfterMethodCallAnalysisEvent $event): void
     {
-        $statements_source = $event->getStatementsSource();
         $expr = $event->getExpr();
         $declaring_method_id = $event->getDeclaringMethodId();
 
@@ -55,11 +57,11 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
 
         switch ($declaring_method_id) {
             case 'Symfony\Component\Console\Command\Command::addargument':
-                self::analyseArgument($args, $statements_source);
+                self::analyseArgument($args, $event);
                 break;
             case 'Symfony\Component\Console\Input\InputInterface::getargument':
                 $identifier = self::getNodeIdentifier($args[0]->value);
-                if (!$identifier) {
+                if (null === $identifier) {
                     break;
                 }
 
@@ -68,11 +70,11 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
                 }
                 break;
             case 'Symfony\Component\Console\Command\Command::addoption':
-                self::analyseOption($args, $statements_source);
+                self::analyseOption($args, $event);
                 break;
             case 'Symfony\Component\Console\Input\InputInterface::getoption':
                 $identifier = self::getNodeIdentifier($args[0]->value);
-                if (!$identifier) {
+                if (null === $identifier) {
                     break;
                 }
 
@@ -97,7 +99,7 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
                 }
 
                 foreach ($inputItems as $inputItem) {
-                    if ($inputItem instanceof Expr\ArrayItem && $inputItem->value instanceof Expr\New_) {
+                    if ($inputItem->value instanceof Expr\New_) {
                         $args = [];
                         foreach ($inputItem->value->args as $arg) {
                             if ($arg instanceof Arg) {
@@ -107,10 +109,10 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
 
                         switch ($inputItem->value->class->getAttribute('resolvedName')) {
                             case InputArgument::class:
-                                self::analyseArgument($args, $statements_source);
+                                self::analyseArgument($args, $event);
                                 break;
                             case InputOption::class:
-                                self::analyseOption($args, $statements_source);
+                                self::analyseOption($args, $event);
                                 break;
                         }
                     }
@@ -123,23 +125,27 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
     /**
      * @param Arg[] $args
      */
-    private static function analyseArgument(array $args, StatementsSource $statements_source): void
+    private static function analyseArgument(array $args, AfterMethodCallAnalysisEvent $event): void
     {
+        $statements_source = $event->getStatementsSource();
         $normalizedParams = self::normalizeArgumentParams($args);
 
         $identifier = self::getNodeIdentifier($normalizedParams['name']->value);
-        if (!$identifier) {
+        if (null === $identifier) {
             return;
         }
 
         $modeParam = $normalizedParams['mode'];
         if ($modeParam) {
             try {
-                $mode = self::getModeValue($modeParam->value);
+                $mode = self::getModeValue($modeParam->value, $statements_source->getNodeTypeProvider());
             } catch (InvalidConsoleModeException $e) {
-                IssueBuffer::accepts(
+                self::reportInvalidMode(
+                    $event,
+                    $modeParam->value,
                     new InvalidConsoleArgumentValue(new CodeLocation($statements_source, $modeParam->value)),
-                    $statements_source->getSuppressedIssues()
+                    InputArgument::class,
+                    [1 => 'REQUIRED', 2 => 'OPTIONAL', 4 => 'IS_ARRAY'],
                 );
 
                 return;
@@ -149,33 +155,31 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
         }
 
         if ($mode & InputArgument::IS_ARRAY) {
-            $returnTypes = new Union([new TArray([new Union([new TInt()]), new Union([new TString()])])]);
+            $returnTypes = new MutableUnion([new TArray([new Union([new TInt()]), new Union([new TString()])])]);
         } elseif ($mode & InputArgument::REQUIRED) {
-            $returnTypes = new Union([new TString()]);
+            $returnTypes = new MutableUnion([new TString()]);
         } else {
-            $returnTypes = new Union([new TString(), new TNull()]);
+            $returnTypes = new MutableUnion([new TString(), new TNull()]);
         }
 
         $defaultParam = $normalizedParams['default'];
-        if ($defaultParam) {
+        if ($defaultParam && (!$defaultParam->value instanceof Expr\ConstFetch || 'null' !== $defaultParam->value->name->getFirst())) {
             $returnTypes->removeType('null');
-            if ($defaultParam->value instanceof Expr\ConstFetch && 'null' === $defaultParam->value->name->parts[0]) {
-                $returnTypes->addType(new TNull());
-            }
         }
 
-        self::$arguments[$identifier] = $returnTypes;
+        self::$arguments[$identifier] = $returnTypes->freeze();
     }
 
     /**
      * @param Arg[] $args
      */
-    private static function analyseOption(array $args, StatementsSource $statements_source): void
+    private static function analyseOption(array $args, AfterMethodCallAnalysisEvent $event): void
     {
+        $statements_source = $event->getStatementsSource();
         $normalizedParams = self::normalizeOptionParams($args);
 
         $identifier = self::getNodeIdentifier($normalizedParams['name']->value);
-        if (!$identifier) {
+        if (null === $identifier) {
             return;
         }
 
@@ -186,11 +190,14 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
         $modeOption = $normalizedParams['mode'];
         if ($modeOption) {
             try {
-                $mode = self::getModeValue($modeOption->value);
+                $mode = self::getModeValue($modeOption->value, $event->getStatementsSource()->getNodeTypeProvider());
             } catch (InvalidConsoleModeException $e) {
-                IssueBuffer::accepts(
+                self::reportInvalidMode(
+                    $event,
+                    $modeOption->value,
                     new InvalidConsoleOptionValue(new CodeLocation($statements_source, $modeOption->value)),
-                    $statements_source->getSuppressedIssues()
+                    InputOption::class,
+                    [1 => 'VALUE_NONE', 2 => 'VALUE_REQUIRED', 4 => 'VALUE_OPTIONAL', 8 => 'VALUE_IS_ARRAY', 16 => 'VALUE_NEGATABLE'],
                 );
 
                 return;
@@ -199,7 +206,7 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
             $mode = InputOption::VALUE_OPTIONAL;
         }
 
-        $returnTypes = new Union([new TString(), new TNull()]);
+        $returnTypes = new MutableUnion([new TString(), new TNull()]);
 
         $defaultParam = $normalizedParams['default'];
         if ($defaultParam) {
@@ -208,7 +215,7 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
             }
 
             if ($defaultParam->value instanceof Expr\ConstFetch) {
-                switch ($defaultParam->value->name->parts[0]) {
+                switch ($defaultParam->value->name->getFirst()) {
                     case 'null':
                         $returnTypes->addType(new TNull());
                         break;
@@ -221,7 +228,7 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
         }
 
         if ($mode & InputOption::VALUE_NONE) {
-            $returnTypes = new Union([new TBool()]);
+            $returnTypes = new MutableUnion([new TBool()]);
         }
 
         if ($mode & InputOption::VALUE_REQUIRED && $mode & InputOption::VALUE_IS_ARRAY) {
@@ -229,32 +236,107 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
         }
 
         if ($mode & InputOption::VALUE_IS_ARRAY) {
-            $returnTypes = new Union([new TArray([new Union([new TInt()]), $returnTypes])]);
+            $returnTypes = new MutableUnion([new TArray([new Union([new TInt()]), $returnTypes->freeze()])]);
         }
 
-        self::$options[$identifier] = $returnTypes;
+        self::$options[$identifier] = $returnTypes->freeze();
+    }
+
+    /**
+     * Reports the invalid mode; when it is a plain integer literal made only of known constant bits,
+     * Psalter can rewrite it to the equivalent constant expression.
+     *
+     * @param class-string       $constantsClass
+     * @param array<int, string> $constantNames  bit value => constant name
+     */
+    private static function reportInvalidMode(
+        AfterMethodCallAnalysisEvent $event,
+        Expr $modeValue,
+        CodeIssue $issue,
+        string $constantsClass,
+        array $constantNames,
+    ): void {
+        $statements_source = $event->getStatementsSource();
+        $suppressedIssues = $statements_source->getSuppressedIssues();
+
+        $replacement = $modeValue instanceof Int_
+            ? self::buildModeReplacement($modeValue->value, $constantsClass, $constantNames, $statements_source)
+            : null;
+
+        if (null !== $replacement && $event->getCodebase()->shouldFixIssue($issue, $suppressedIssues)) {
+            $event->setFileReplacements([
+                ...$event->getFileReplacements(),
+                new FileManipulation($modeValue->getStartFilePos(), $modeValue->getEndFilePos() + 1, $replacement),
+            ]);
+
+            return;
+        }
+
+        IssueBuffer::accepts($issue, $suppressedIssues, null !== $replacement);
+    }
+
+    /**
+     * @param class-string       $constantsClass
+     * @param array<int, string> $constantNames  bit value => constant name, ascending
+     */
+    private static function buildModeReplacement(
+        int $literal,
+        string $constantsClass,
+        array $constantNames,
+        StatementsSource $statements_source,
+    ): ?string {
+        if ($literal <= 0) {
+            return null;
+        }
+
+        $covered = 0;
+        $parts = [];
+        foreach ($constantNames as $value => $name) {
+            // Some constants only exist in newer Symfony versions (e.g. VALUE_NEGATABLE since 5.3).
+            if (0 === ($literal & $value) || !defined($constantsClass.'::'.$name)) {
+                continue;
+            }
+
+            $covered |= $value;
+            $parts[] = $name;
+        }
+
+        if ($covered !== $literal) {
+            return null;
+        }
+
+        $class = ClassNamePrinter::print($constantsClass, $statements_source);
+
+        return implode(' | ', array_map(static fn (string $name): string => $class.'::'.$name, $parts));
     }
 
     /**
      * @param array<Arg> $args
      *
      * @psalm-return array{name: Arg, shortcut: ?Arg, mode: ?Arg, description: ?Arg, default: ?Arg}
+     *
+     * @psalm-pure
      */
     private static function normalizeOptionParams(array $args): array
     {
-        return self::normalizeParams(['name', 'shortcut', 'mode', 'description', 'default'], $args);
+        return self::normalizeParams(['name', 'shortcut', 'mode', 'description', 'default', 'suggestedValues'], $args);
     }
 
     /**
      * @param array<Arg> $args
      *
      * @psalm-return array{name: Arg, mode: ?Arg, description: ?Arg, default: ?Arg}
+     *
+     * @psalm-pure
      */
     private static function normalizeArgumentParams(array $args): array
     {
-        return self::normalizeParams(['name', 'mode', 'description', 'default'], $args);
+        return self::normalizeParams(['name', 'mode', 'description', 'default', 'suggestedValues'], $args);
     }
 
+    /**
+     * @psalm-pure
+     */
     private static function normalizeParams(array $params, array $args): array
     {
         $result = array_fill_keys($params, null);
@@ -264,7 +346,7 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
 
                 $key = array_search($name, $params);
                 Assert::integer($key);
-                $params = array_slice($params, $key + 1);
+                unset($params[$key]);
             } else {
                 $name = array_shift($params);
             }
@@ -275,27 +357,26 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
         return $result;
     }
 
-    /**
-     * @param mixed $mode
-     */
-    private static function getModeValue($mode): ?int
+    private static function getModeValue(Expr $mode, NodeTypeProvider $types): ?int
     {
         if ($mode instanceof Expr\BinaryOp\BitwiseOr) {
-            return self::getModeValue($mode->left) | self::getModeValue($mode->right);
+            return self::getModeValue($mode->left, $types) | self::getModeValue($mode->right, $types);
         }
 
         if ($mode instanceof Expr\ClassConstFetch) {
-            /**
-             * @psalm-suppress MixedAssignment
-             * @psalm-suppress MixedOperand
-             * @psalm-suppress UndefinedPropertyFetch
-             */
-            $value = constant($mode->class->getAttribute('resolvedName').'::'.$mode->name->name);
-            if (!is_int($value)) {
+            // the value the analysis gives the constant, that of the symfony/console of the project, which may have
+            // constants the one loaded with Psalm doesn't (InputOption::HIDDEN of 8.2); unknown if the analysis
+            // doesn't know the constant, which it reports itself
+            $type = $types->getType($mode);
+            if (null === $type || $type->hasMixed()) {
+                return null;
+            }
+
+            if (!$type->isSingleIntLiteral()) {
                 throw new InvalidConsoleModeException();
             }
 
-            return $value;
+            return $type->getSingleIntLiteral()->value;
         }
 
         if ($mode instanceof Expr\Ternary) {
@@ -305,6 +386,9 @@ class ConsoleHandler implements AfterMethodCallAnalysisInterface
         throw new InvalidConsoleModeException();
     }
 
+    /**
+     * @psalm-capabilities read-props
+     */
     private static function getNodeIdentifier(Expr $expr): ?string
     {
         if ($expr instanceof String_) {

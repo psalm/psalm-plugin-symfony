@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Psalm\SymfonyPsalmPlugin\Test;
 
+use Behat\Gherkin\Node\PyStringNode;
 use Codeception\Exception\ModuleRequireException;
 use Codeception\Module as BaseModule;
+use Codeception\Module\Cli;
 use Codeception\TestInterface;
-use InvalidArgumentException;
+use PHPUnit\Framework\Assert;
 use Psalm\SymfonyPsalmPlugin\Twig\CachedTemplatesMapping;
 use Twig\Cache\FilesystemCache;
 use Twig\Environment;
@@ -19,39 +21,40 @@ use Weirdan\Codeception\Psalm\Module;
  * @psalm-suppress UnusedClass
  * This class is to be used in codeception configuration - like in tests/acceptance/acceptance.suite.yml.
  */
-class CodeceptionModule extends BaseModule
+final class CodeceptionModule extends BaseModule
 {
     /**
-     * @var mixed[]
-     *
-     * @psalm-suppress NonInvariantDocblockPropertyType
+     * The purity annotations Psalm suggests for the code under test, which is not what the tests are about.
      */
-    protected $config = [
-        'default_dir' => 'tests/_run/',
-    ];
+    private const PURITY_SUGGESTIONS = ['MissingPureAnnotation', 'MissingImmutableAnnotation', 'MissingAbstractPureAnnotation', 'MissingInterfaceImmutableAnnotation'];
 
     private const DEFAULT_TWIG_TEMPLATES_DIR = 'templates';
 
-    /**
-     * @var string
-     */
-    private $twigTemplateDir = self::DEFAULT_TWIG_TEMPLATES_DIR;
+    private string $twigTemplateDir = self::DEFAULT_TWIG_TEMPLATES_DIR;
 
-    /**
-     * @var FilesystemCache|null
-     */
-    private $twigCache;
+    private ?FilesystemCache $twigCache = null;
 
-    /**
-     * @var string|null
-     */
-    private $lastCachePath;
+    private ?string $lastCachePath = null;
 
     /**
      * @var list<string>
      */
-    private $suppressedIssueHandlers = [];
+    private array $suppressedIssueHandlers = [];
 
+    private string $psalmConfig = '';
+
+    #[\Override]
+    public function _initialize(): void
+    {
+        $this->_setConfig([
+            'default_dir' => 'tests/_run/',
+        ]);
+    }
+
+    /**
+     * @psalm-capabilities read-props|write-this-props|write-refs
+     */
+    #[\Override]
     public function _after(TestInterface $test): void
     {
         $this->twigCache = $this->lastCachePath = null;
@@ -60,6 +63,8 @@ class CodeceptionModule extends BaseModule
 
     /**
      * @Given the template root directory is :rootDir
+     *
+     * @psalm-capabilities read-props|write-this-props|write-refs
      */
     public function setTheTemplateRootDirectory(string $rootDir): void
     {
@@ -69,7 +74,7 @@ class CodeceptionModule extends BaseModule
     /**
      * @Given I have the following :templateName template :code
      */
-    public function haveTheFollowingTemplate(string $templateName, string $code): void
+    public function haveTheFollowingTemplate(string $templateName, PyStringNode $code): void
     {
         $rootDirectory = rtrim($this->config['default_dir'], DIRECTORY_SEPARATOR);
         $templatePath = (
@@ -82,7 +87,23 @@ class CodeceptionModule extends BaseModule
             mkdir($templateDirectory, 0755, true);
         }
 
-        file_put_contents($templatePath, $code);
+        file_put_contents($templatePath, $code->getRaw());
+    }
+
+    /**
+     * @Given I have the following file :filename :code
+     */
+    public function haveTheFollowingFile(string $filename, PyStringNode $code): void
+    {
+        $rootDirectory = rtrim($this->config['default_dir'], DIRECTORY_SEPARATOR);
+        $filePath = $rootDirectory.DIRECTORY_SEPARATOR.ltrim($filename, DIRECTORY_SEPARATOR);
+        $directory = dirname($filePath);
+
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
+        file_put_contents($filePath, $code->getRaw());
     }
 
     /**
@@ -121,6 +142,10 @@ class CodeceptionModule extends BaseModule
         ));
     }
 
+    /**
+     * @psalm-capabilities read-props|write-this-props|write-refs
+     */
+    #[\Override]
     public function _before(TestInterface $test): void
     {
         $this->suppressedIssueHandlers = ['UnusedVariable'];
@@ -129,6 +154,8 @@ class CodeceptionModule extends BaseModule
     /**
      * @Given I have issue handler :issueHandlers suppressed
      * @Given I have issue handlers :issueHandlers suppressed
+     *
+     * @psalm-capabilities read-props|write-this-props|write-refs
      */
     public function configureIgnoredIssueHandlers(string $issueHandlers): void
     {
@@ -137,23 +164,26 @@ class CodeceptionModule extends BaseModule
 
     /**
      * @Given I have Symfony plugin enabled
+     */
+    public function configureCommonPsalmconfigEmpty(): void
+    {
+        $this->configureCommonPsalmconfig(new PyStringNode([], 0));
+    }
+
+    /**
      * @Given I have Symfony plugin enabled with the following config :configuration
      */
-    public function configureCommonPsalmconfig(string $configuration = ''): void
+    public function configureCommonPsalmconfig(PyStringNode $configuration): void
     {
         $suppressedIssueHandlers = implode("\n", array_map(function (string $issueHandler) {
             return "<$issueHandler errorLevel=\"info\"/>";
-        }, $this->suppressedIssueHandlers));
+        }, [...$this->suppressedIssueHandlers, ...self::PURITY_SUGGESTIONS]));
 
-        $psalmModule = $this->getModule(Module::class);
+        $psalmModule = $this->getPsalmModule();
 
-        if (!$psalmModule instanceof Module) {
-            throw new ModuleRequireException($this, sprintf('Needs "%s" module', Module::class));
-        }
-
-        $psalmModule->haveTheFollowingConfig(<<<XML
+        $this->psalmConfig = <<<XML
 <?xml version="1.0"?>
-  <psalm errorLevel="1">
+  <psalm errorLevel="1" findUnusedCode="false">
     <projectFiles>
       <directory name="."/>
       <ignoreFiles> <directory name="../../vendor"/> </ignoreFiles>
@@ -161,22 +191,87 @@ class CodeceptionModule extends BaseModule
 
     <plugins>
       <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
-        $configuration
+        {$configuration->getRaw()}
       </pluginClass>
     </plugins>
     <issueHandlers>
       $suppressedIssueHandlers
     </issueHandlers>
   </psalm>
-XML
-        );
+XML;
+        $psalmModule->haveTheFollowingConfig($this->psalmConfig);
+    }
+
+    /**
+     * @When I run Psalter fixing :issues
+     */
+    public function runPsalterFixing(string $issues): void
+    {
+        if ('' === $this->psalmConfig) {
+            throw new \RuntimeException('Psalter needs a Psalm config: run the "I have Symfony plugin enabled" step first.');
+        }
+
+        $psalmModule = $this->getPsalmModule();
+        $directory = $this->getPsalmDefaultDirectory($psalmModule);
+        $psalterPath = dirname((string) $psalmModule->_getConfig('psalm_path')).DIRECTORY_SEPARATOR.'psalter';
+
+        // Psalter rejects the "--output-format" option that the Psalm module always adds, so it cannot go through runPsalmOn().
+        file_put_contents(rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'psalm.xml', $this->psalmConfig);
+
+        $cli = $this->getModule('Cli');
+        if (!$cli instanceof Cli) {
+            throw new ModuleRequireException($this, 'Needs "Cli" module');
+        }
+
+        $cli->runShellCommand(sprintf(
+            'cd %s && %s --no-progress %s 2>&1',
+            escapeshellarg($directory),
+            escapeshellarg($psalterPath),
+            escapeshellarg('--issues='.$issues)
+        ), false);
+    }
+
+    /**
+     * @Then I see the fixed code :code
+     */
+    public function seeTheFixedCode(PyStringNode $code): void
+    {
+        $files = glob(rtrim($this->getPsalmDefaultDirectory($this->getPsalmModule()), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'*.php');
+
+        if (false === $files || 1 !== count($files)) {
+            throw new \RuntimeException('Expected exactly one analyzed file to inspect.');
+        }
+
+        Assert::assertStringContainsString(trim((string) $code), (string) file_get_contents($files[0]));
+    }
+
+    private function getPsalmModule(): Module
+    {
+        $psalmModule = $this->getModule(Module::class);
+
+        if (!$psalmModule instanceof Module) {
+            throw new ModuleRequireException($this, sprintf('Needs "%s" module', Module::class));
+        }
+
+        return $psalmModule;
+    }
+
+    private function getPsalmDefaultDirectory(Module $psalmModule): string
+    {
+        $directory = $psalmModule->_getConfig('default_dir');
+
+        if (!is_string($directory)) {
+            throw new \RuntimeException('The Psalm module "default_dir" config must be a string.');
+        }
+
+        return $directory;
     }
 
     private function loadTemplate(string $templateName, string $rootDirectory, string $cacheDirectory): void
     {
         if (null === $this->twigCache) {
             if (!is_dir($cacheDirectory)) {
-                throw new InvalidArgumentException(sprintf('The %s twig cache directory does not exist or is not readable.', $cacheDirectory));
+                throw new \InvalidArgumentException(sprintf('The %s twig cache directory does not exist or is not readable.', $cacheDirectory));
             }
             $this->twigCache = new FilesystemCache($cacheDirectory);
         }

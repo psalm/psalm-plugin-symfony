@@ -10,7 +10,7 @@ use Psalm\Type\Atomic;
 use Psalm\Type\Union;
 use Symfony\Component\DependencyInjection\Exception\ParameterNotFoundException;
 
-class ParameterBagHandler implements AfterMethodCallAnalysisInterface
+final class ParameterBagHandler implements AfterMethodCallAnalysisInterface
 {
     /**
      * @var ContainerMeta|null
@@ -22,12 +22,19 @@ class ParameterBagHandler implements AfterMethodCallAnalysisInterface
         self::$containerMeta = $containerMeta;
     }
 
+    #[\Override]
     public static function afterMethodCallAnalysis(AfterMethodCallAnalysisEvent $event): void
     {
+        if (!self::$containerMeta) {
+            return;
+        }
+
         $declaring_method_id = $event->getDeclaringMethodId();
         $expr = $event->getExpr();
 
-        if (!self::$containerMeta || 'Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface::get' !== $declaring_method_id) {
+        if (!ContainerHandler::isContainerMethod($declaring_method_id, 'getparameter')
+            && 'Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface::get' !== $declaring_method_id
+        ) {
             return;
         }
 
@@ -38,29 +45,16 @@ class ParameterBagHandler implements AfterMethodCallAnalysisInterface
         $argument = $expr->args[0]->value->value;
 
         try {
-            $parameter = self::$containerMeta->getParameter($argument);
-        } catch (ParameterNotFoundException $e) {
+            $parameterTypes = self::$containerMeta->guessParameterType($argument);
+        } catch (ParameterNotFoundException) {
             // maybe emit ParameterNotFound issue
             return;
         }
 
-        // @todo find a better way to calculate return type
-        switch (gettype($parameter)) {
-            case 'string':
-                $event->setReturnTypeCandidate(new Union([Atomic::create('string')]));
-                break;
-            case 'boolean':
-                $event->setReturnTypeCandidate(new Union([Atomic::create('bool')]));
-                break;
-            case 'integer':
-                $event->setReturnTypeCandidate(new Union([Atomic::create('integer')]));
-                break;
-            case 'double':
-                $event->setReturnTypeCandidate(new Union([Atomic::create('float')]));
-                break;
-            case 'array':
-                $event->setReturnTypeCandidate(new Union([Atomic::create('array')]));
-                break;
+        if (null === $parameterTypes || [] === $parameterTypes) {
+            return;
         }
+
+        $event->setReturnTypeCandidate(new Union(array_map(fn (string $parameterType): Atomic => Atomic::create($parameterType), $parameterTypes)));
     }
 }

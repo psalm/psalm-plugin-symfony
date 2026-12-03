@@ -1,0 +1,32 @@
+<?php
+
+namespace Symfony\Component\HttpFoundation;
+
+class Request
+{
+    /**
+     * @psalm-var InputBag
+     */
+    public InputBag $request;
+
+    /**
+     * @psalm-var InputBag<string>
+     */
+    public InputBag $query;
+
+    /**
+     * @psalm-var InputBag<string>
+     */
+    public InputBag $cookies;
+
+    /**
+     * Gets a "parameter" value from any bag. Symfony 8 removes it.
+     *
+     * @param string $key     The key
+     * @param mixed  $default The default value if the parameter key does not exist
+     *
+     * @psalm-taint-source input
+     * @psalm-mutation-free
+     */
+    public function get($key, $default = null) {}
+}

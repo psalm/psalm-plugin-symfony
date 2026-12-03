@@ -5,13 +5,21 @@
     xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd"
     cacheDirectory=".build/psalm"
     errorBaseline="psalm-baseline.xml"
+    findUnusedCode="true"
+    findUnusedPsalmSuppress="false"
+    findUnusedBaselineEntry="false"
 >
     <projectFiles>
         <directory name="src" />
         <ignoreFiles>
             <directory name="vendor" />
+            <file name="src/Symfony/Loader/XmlFileLoader.php" />
         </ignoreFiles>
     </projectFiles>
+    <issueHandlers>
+        <MissingClassConstType errorLevel="suppress" />
+        <DeprecatedMethod errorLevel="suppress" />
+    </issueHandlers>
 
     <plugins>
         <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/>

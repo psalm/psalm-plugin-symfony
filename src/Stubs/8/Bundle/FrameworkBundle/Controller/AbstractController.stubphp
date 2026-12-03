@@ -1,0 +1,48 @@
+<?php
+
+namespace Symfony\Bundle\FrameworkBundle\Controller;
+
+use Symfony\Contracts\Service\ServiceSubscriberInterface;
+use Psr\Container\ContainerInterface;
+use Symfony\Component\Form\Flow\FormFlowInterface;
+use Symfony\Component\Form\Flow\FormFlowTypeInterface;
+use Symfony\Component\Form\FormInterface;
+use Symfony\Component\Form\FormTypeInterface;
+
+abstract class AbstractController implements ServiceSubscriberInterface
+{
+    /**
+     * @psalm-suppress PropertyNotSetInConstructor
+     */
+    protected ContainerInterface $container;
+
+    /**
+     * @template TData
+     * @template TFormType of FormTypeInterface<TData>
+     *
+     * @psalm-param class-string<TFormType> $type
+     *
+     * @psalm-return (TFormType is FormFlowTypeInterface ? FormFlowInterface : FormInterface<TData>)
+     */
+    protected function createForm(string $type, mixed $data = null, array $options = []): FormInterface {}
+
+    /**
+     * Returns a RedirectResponse to the given URL.
+     *
+     * @param int $status The HTTP status code (302 "Found" by default)
+     *
+     * @psalm-taint-sink redirect $url
+     * @psalm-taint-sink url_component $url
+     * @psalm-taint-sink url_path $url
+     */
+    protected function redirect(string $url, int $status = 302): \Symfony\Component\HttpFoundation\RedirectResponse {}
+
+    /**
+     * Returns a JsonResponse that uses the serializer component if enabled, or json_encode.
+     *
+     * @param int $status The HTTP status code (200 "OK" by default)
+     *
+     * @psalm-taint-sink header $headers
+     */
+    protected function json(mixed $data, int $status = 200, array $headers = [], array $context = []): \Symfony\Component\HttpFoundation\JsonResponse {}
+}

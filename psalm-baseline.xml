@@ -1,19 +1,44 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<files psalm-version="4.7.3@38c452ae584467e939d55377aaf83b5a26f19dd1">
-  <file src="src/Twig/Context.php">
-    <UnnecessaryVarAnnotation occurrences="2">
-      <code>int</code>
-      <code>string</code>
-    </UnnecessaryVarAnnotation>
+<files psalm-version="6.x-dev@910af758a30e31c2e20d3811fc6078957ef208b3">
+  <file src="src/Handler/ConsoleHandler.php">
+    <PossiblyNullArrayOffset>
+      <code><![CDATA[$result]]></code>
+    </PossiblyNullArrayOffset>
+  </file>
+  <file src="src/Handler/ServiceLocatorHandler.php">
+    <InvalidPropertyAssignmentValue>
+      <code><![CDATA[$storage->custom_metadata]]></code>
+    </InvalidPropertyAssignmentValue>
+  </file>
+  <file src="src/Plugin.php">
+    <PossiblyFalseOperand>
+      <code><![CDATA[getcwd()]]></code>
+      <code><![CDATA[getcwd()]]></code>
+    </PossiblyFalseOperand>
   </file>
   <file src="src/Test/CodeceptionModule.php">
-    <UnusedPsalmSuppress occurrences="1">
-      <code>NonInvariantDocblockPropertyType</code>
-    </UnusedPsalmSuppress>
+    <PossiblyFalseArgument>
+      <code><![CDATA[$cacheContent]]></code>
+      <code><![CDATA[$cacheContent]]></code>
+    </PossiblyFalseArgument>
   </file>
-  <file src="src/Symfony/ContainerMeta.php">
-    <PossiblyNullReference occurrences="1">
-      <code>attributes</code>
-    </PossiblyNullReference>
+  <file src="src/Twig/CachedTemplatesRegistry.php">
+    <InvalidReturnType>
+      <code><![CDATA[\Generator<string>]]></code>
+    </InvalidReturnType>
+    <PossiblyNullArgument>
+      <code><![CDATA[$alternativeNotation]]></code>
+    </PossiblyNullArgument>
+  </file>
+  <file src="src/Twig/Context.php">
+    <PossiblyFalseArgument>
+      <code><![CDATA[$fileCode]]></code>
+      <code><![CDATA[$fileCode]]></code>
+      <code><![CDATA[$fileCode]]></code>
+    </PossiblyFalseArgument>
+    <UnnecessaryVarAnnotation>
+      <code><![CDATA[int]]></code>
+      <code><![CDATA[string]]></code>
+    </UnnecessaryVarAnnotation>
   </file>
 </files>

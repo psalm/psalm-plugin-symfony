@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Psalm\SymfonyPsalmPlugin\Twig;
 
-use Generator;
-
-class CachedTemplatesRegistry
+/**
+ * @psalm-capabilities read-props|write-this-props|write-refs
+ */
+final class CachedTemplatesRegistry
 {
     /**
      * @var array<string, string>
      */
     private $mapping = [];
 
+    /**
+     * @psalm-capabilities read-props|write-this-props|write-refs
+     */
     public function addTemplate(string $cacheClassName, string $templateName): void
     {
         $this->mapping[$templateName] = $cacheClassName;
@@ -20,6 +24,8 @@ class CachedTemplatesRegistry
 
     /**
      * @throws CachedTemplateNotFoundException
+     *
+     * @psalm-capabilities read-props
      */
     public function getCacheClassName(string $templateName): string
     {
@@ -36,9 +42,11 @@ class CachedTemplatesRegistry
     }
 
     /**
-     * @return Generator<string>
+     * @return \Generator<string>
+     *
+     * @psalm-pure
      */
-    private static function generateNames(string $baseName): Generator
+    private static function generateNames(string $baseName): \Generator
     {
         yield $baseName;
 
@@ -57,8 +65,10 @@ class CachedTemplatesRegistry
             $oldNotation = $baseName;
         }
 
-        if (null !== $oldNotation) {
+        if (null !== $oldNotation && false !== strpos($oldNotation, ':')) {
+            /** @psalm-suppress PossiblyUndefinedArrayOffset */
             list($bundleName, $rest) = explode(':', $oldNotation, 2);
+            /** @psalm-suppress PossiblyUndefinedArrayOffset */
             list($revTemplateName, $revRest) = explode(':', strrev($rest), 2);
             $pathParts = explode('/', strrev($revRest));
             $pathParts = array_merge($pathParts, explode('/', strrev($revTemplateName)));

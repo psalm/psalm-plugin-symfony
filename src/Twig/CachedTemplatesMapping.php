@@ -6,32 +6,26 @@ namespace Psalm\SymfonyPsalmPlugin\Twig;
 
 use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
-use RuntimeException;
 
 /**
  * This class is used to store a mapping of all analyzed twig template cache files with their corresponding actual templates.
  */
-class CachedTemplatesMapping implements AfterCodebasePopulatedInterface
+final class CachedTemplatesMapping implements AfterCodebasePopulatedInterface
 {
     /**
      * @var string
      */
     public const CACHED_TEMPLATE_HEADER_PATTERN =
-        'use Twig\\\\Template;\n\n'.
+        'use Twig\\\\Template(?:Wrapper)?;\n\n'.
         '\/\* (?<name>@?.+\.twig) \*\/\n'.
-        'class (?<class>__TwigTemplate_[a-z0-9]{64}) extends (\\\\Twig\\\\)?Template';
+        'class (?<class>__TwigTemplate_(?:[a-z0-9]{32}|[a-z0-9]{64})) extends (\\\\Twig\\\\)?Template';
 
-    /**
-     * @var string|null
-     */
-    private static $cachePath;
+    private static ?string $cachePath = null;
 
-    /**
-     * @var CachedTemplatesRegistry|null
-     */
-    private static $cacheRegistry;
+    private static ?CachedTemplatesRegistry $cacheRegistry = null;
 
-    public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event)
+    #[\Override]
+    public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
     {
         $codebase = $event->getCodebase();
 
@@ -66,7 +60,7 @@ class CachedTemplatesMapping implements AfterCodebasePopulatedInterface
     public static function getCacheClassName(string $templateName): string
     {
         if (null === self::$cacheRegistry) {
-            throw new RuntimeException(sprintf('Can not load template %s, because no cache registry is provided.', $templateName));
+            throw new \RuntimeException(sprintf('Can not load template %s, because no cache registry is provided.', $templateName));
         }
 
         return self::$cacheRegistry->getCacheClassName($templateName);

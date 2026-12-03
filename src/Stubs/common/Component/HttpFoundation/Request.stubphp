@@ -11,22 +11,11 @@ class Request
      *
      * @throws \LogicException
      *
-     * @psalm-return (
-     *     $asResource is true
-     *     ? resource
-     *     : string
-     * )
-     */
-    public function getContent($asResource = false) {}
-
-    /**
-     * Gets a "parameter" value from any bag.
-     *
-     * @param string $key     The key
-     * @param mixed  $default The default value if the parameter key does not exist
+     * @psalm-template TAsResource as bool
+     * @psalm-param TAsResource $asResource
+     * @psalm-return (TAsResource is true ? resource : string)
      *
      * @psalm-taint-source input
-     * @psalm-mutation-free
      */
-    public function get($key, $default = null) {}
+    public function getContent($asResource = false) {}
 }

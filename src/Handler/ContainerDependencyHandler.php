@@ -10,11 +10,9 @@ use Psalm\Plugin\EventHandler\Event\AfterFunctionLikeAnalysisEvent;
 use Psalm\SymfonyPsalmPlugin\Issue\ContainerDependency;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
-class ContainerDependencyHandler implements AfterFunctionLikeAnalysisInterface
+final class ContainerDependencyHandler implements AfterFunctionLikeAnalysisInterface
 {
-    /**
-     * {@inheritdoc}
-     */
+    #[\Override]
     public static function afterStatementAnalysis(AfterFunctionLikeAnalysisEvent $event): ?bool
     {
         $stmt = $event->getStmt();

@@ -20,7 +20,13 @@ class Request
     public $cookies;
 
     /**
-     * @return \Symfony\Component\HttpFoundation\Session\Session
+     * Gets a "parameter" value from any bag.
+     *
+     * @param string $key     The key
+     * @param mixed  $default The default value if the parameter key does not exist
+     *
+     * @psalm-taint-source input
+     * @psalm-mutation-free
      */
-    public function getSession(): SessionInterface;
+    public function get($key, $default = null) {}
 }

@@ -1,4 +1,4 @@
-@symfony-4 @symfony-5 @symfony-6
+@symfony-common
 Feature: ConsoleOption
 
   Background:
@@ -17,8 +17,9 @@ Feature: ConsoleOption
   Scenario: Using option mode other than defined constants raises issue
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->addOption('option', null, 1);
@@ -34,8 +35,9 @@ Feature: ConsoleOption
   Scenario: Asserting options return types have inferred (without error)
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->addOption('required_array', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY);
@@ -43,6 +45,7 @@ Feature: ConsoleOption
           $this->addOption('boolean', null, InputOption::VALUE_NONE);
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           $string = $input->getOption('required_string');
@@ -66,11 +69,44 @@ Feature: ConsoleOption
     When I run Psalm
     Then I see no errors
 
+  Scenario: A mode with a constant Psalm doesn't load, like InputOption::HIDDEN of a newer symfony/console
+    Given I have the following code
+      """
+      final class Flags
+      {
+        public const HIDDEN = 1 << 6;
+      }
+
+      final class MyCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->addOption('flag', null, InputOption::VALUE_NONE | Flags::HIDDEN);
+        }
+
+        #[\Override]
+        public function execute(InputInterface $input, OutputInterface $output): int
+        {
+          $this->boolean($input->getOption('flag'));
+
+          return 0;
+        }
+
+        private function boolean(bool $input): void
+        {
+        }
+      }
+      """
+    When I run Psalm
+    Then I see no errors
+
   Scenario: Asserting options return types have inferred (without error), with a default value
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->addOption('option1', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, '', []);
@@ -81,6 +117,7 @@ Feature: ConsoleOption
           $this->addOption('option6', null, InputOption::VALUE_OPTIONAL, '', 'default');
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           /** @psalm-trace $option1 */
@@ -119,8 +156,9 @@ Feature: ConsoleOption
   Scenario: Asserting options return types have inferred with -- prefix in names
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->addOption('--option1', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, '', []);
@@ -128,6 +166,7 @@ Feature: ConsoleOption
           $this->addOption('--option3', null, InputOption::VALUE_NONE, '', true);
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           /** @psalm-trace $option1 */
@@ -156,8 +195,9 @@ Feature: ConsoleOption
       """
       use Symfony\Component\Console\Input\InputDefinition;
 
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->setDefinition(new InputDefinition([
@@ -167,6 +207,7 @@ Feature: ConsoleOption
           ]));
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           $string = $input->getOption('required_string');
@@ -195,8 +236,9 @@ Feature: ConsoleOption
       """
       use Symfony\Component\Console\Input\InputDefinition;
 
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->setDefinition([
@@ -206,6 +248,7 @@ Feature: ConsoleOption
           ]);
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           $string = $input->getOption('required_string');
@@ -232,8 +275,9 @@ Feature: ConsoleOption
   Scenario: Asserting options return types have inferred (with errors)
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->addOption('optional_string1');
@@ -242,6 +286,7 @@ Feature: ConsoleOption
           $this->addOption('optional_array', null, InputOption::VALUE_OPTIONAL | InputOption::VALUE_IS_ARRAY);
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           $string1 = $input->getOption('optional_string1');
@@ -274,13 +319,15 @@ Feature: ConsoleOption
   Scenario: Cannot evaluate dynamic option names
     Given I have the following code
       """
-      class MyCommand extends Command
+      final class MyCommand extends Command
       {
+        #[\Override]
         public function configure(): void
         {
           $this->addOption('foo');
         }
 
+        #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
           $optionName = 'foo';
@@ -297,3 +344,53 @@ Feature: ConsoleOption
       | MixedAssignment | Unable to determine the type that $option is being assigned to |
       | Trace           | $option: mixed                                                 |
     And I see no other errors
+
+  Scenario: Using suggested values for option
+    Given I have the following code
+      """
+      final class MyCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->addOption(
+            'format',
+            null,
+            InputOption::VALUE_OPTIONAL,
+            'The format to use',
+            null,
+            [
+                'pdf',
+                'excel',
+                'csv',
+            ],
+          );
+        }
+
+        #[\Override]
+        public function execute(InputInterface $input, OutputInterface $output): int
+        {
+          return self::SUCCESS;
+        }
+      }
+      """
+    When I run Psalm
+    Then I see no errors
+
+  Scenario: Psalter replaces an integer option mode with the InputOption constants
+    Given I have the following code
+      """
+      final class MyCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->addOption('opt', null, 10);
+        }
+      }
+      """
+    When I run Psalter fixing "InvalidConsoleOptionValue"
+    Then I see the fixed code
+      """
+      $this->addOption('opt', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY);
+      """

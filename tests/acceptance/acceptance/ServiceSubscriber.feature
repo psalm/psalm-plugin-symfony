@@ -1,4 +1,4 @@
-@symfony-4 @symfony-5 @symfony-6
+@symfony-common
 Feature: Service Subscriber
 
   Background:
@@ -17,7 +17,7 @@ Feature: Service Subscriber
       use Symfony\Contracts\Service\ServiceSubscriberInterface;
       use Symfony\Component\Validator\Validator\ValidatorInterface;
 
-      class DummyController implements ServiceSubscriberInterface
+      final class DummyController implements ServiceSubscriberInterface
       {
         private $container;
 
@@ -26,7 +26,8 @@ Feature: Service Subscriber
           $this->container = $container;
         }
 
-        public static function getSubscribedServices()
+        #[\Override]
+        public static function getSubscribedServices(): array
         {
           return [
             // takes container.xml into account

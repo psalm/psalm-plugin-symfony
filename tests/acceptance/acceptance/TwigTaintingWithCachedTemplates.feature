@@ -5,7 +5,8 @@ Feature: Twig tainting with cached templates
     Given I have the following config
       """
       <?xml version="1.0"?>
-      <psalm totallyTyped="true">
+      <!-- Not every compiled template triggers every issue suppressed in the cache directory -->
+      <psalm totallyTyped="true" findUnusedIssueHandlerSuppression="false">
         <projectFiles>
           <directory name="."/>
           <ignoreFiles>
@@ -23,6 +24,36 @@ Feature: Twig tainting with cached templates
         </plugins>
         <issueHandlers>
           <UnusedVariable errorLevel="info"/>
+          <ArgumentTypeCoercion>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+          </ArgumentTypeCoercion>
+          <PropertyTypeCoercion>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+          </PropertyTypeCoercion>
+          <ClassMustBeFinal>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+          </ClassMustBeFinal>
+          <InternalClass>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+          </InternalClass>
+          <InternalMethod>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+          </InternalMethod>
+          <InternalProperty>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+          </InternalProperty>
+          <MissingOverrideAttribute>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+          </MissingOverrideAttribute>
+          <PossiblyUnusedMethod>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+          </PossiblyUnusedMethod>
+          <UnevaluatedCode>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+          </UnevaluatedCode>
+          <UnusedProperty>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+          </UnusedProperty>
         </issueHandlers>
       </psalm>
       """
