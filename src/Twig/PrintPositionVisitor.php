@@ -71,7 +71,7 @@ final class PrintPositionVisitor implements NodeVisitorInterface
     /** the characters of the scheme started so far, lowercase */
     private string $schemeStart = '';
 
-    /** @var list<array{string, string}> the names and the values so far of the attributes of the start tag */
+    /** @var array<int, array{string, string}> the names and the values so far of the attributes of the start tag */
     private array $attributes = [];
 
     /** whether the start tag is text only so far: nothing the template prints, or may leave out, is in it */
@@ -80,7 +80,7 @@ final class PrintPositionVisitor implements NodeVisitorInterface
     /** @var array<int, array{int, string, string, int, string}> the body of a condition or a loop entered => the position its branches start at */
     private array $branchStarts = [];
 
-    /** @var list<array{int, string}|null> the scheme after the branches of each condition and loop entered so far, null if none yet */
+    /** @var array<int, array{int, string}|null> the scheme after the branches of each condition and loop entered so far, null if none yet */
     private array $branchSchemes = [];
 
     /** @var array<string, array{int, string, string, int, string}> the position where the template displays each block */
@@ -97,7 +97,7 @@ final class PrintPositionVisitor implements NodeVisitorInterface
     }
 
     /**
-     * Where $print prints its value, null if the visitor didn't see it
+     * Where $print prints its value, null if the visitor didn't see it.
      *
      * @psalm-mutation-free
      */
@@ -158,9 +158,12 @@ final class PrintPositionVisitor implements NodeVisitorInterface
         $id = spl_object_id($node);
         if (isset($this->branchStarts[$id])) {
             unset($this->branchStarts[$id]);
-            $last = \count($this->branchSchemes) - 1;
+            $last = array_key_last($this->branchSchemes);
             $scheme = [$this->scheme, $this->schemeStart];
-            $this->branchSchemes[$last] = null === $this->branchSchemes[$last] ? $scheme : self::mergeSchemes($this->branchSchemes[$last], $scheme);
+            if (null !== $last) {
+                $before = $this->branchSchemes[$last];
+                $this->branchSchemes[$last] = null === $before ? $scheme : self::mergeSchemes($before, $scheme);
+            }
         }
 
         if ($node instanceof IfNode || $node instanceof ForNode) {
@@ -172,7 +175,7 @@ final class PrintPositionVisitor implements NodeVisitorInterface
     }
 
     /**
-     * Not registered with Twig: it visits a parsed template, whose prints Twig's escaper (0) escaped
+     * Not registered with Twig: it visits a parsed template, whose prints Twig's escaper (0) escaped.
      */
     #[\Override]
     public function getPriority(): int
@@ -200,7 +203,7 @@ final class PrintPositionVisitor implements NodeVisitorInterface
     }
 
     /**
-     * The scheme a URL may have after one of two branches
+     * The scheme a URL may have after one of two branches.
      *
      * @param array{int, string} $one
      * @param array{int, string} $other
@@ -417,7 +420,7 @@ final class PrintPositionVisitor implements NodeVisitorInterface
     }
 
     /**
-     * The text of a script or a style is code up to its end tag
+     * The text of a script or a style is code up to its end tag.
      */
     private function endStartTag(): void
     {

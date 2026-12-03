@@ -50,13 +50,13 @@ final class PrintPosition
     private const UNQUOTED_STRATEGIES = ['html_attr', 'html_attr_relaxed', 'js', 'css', 'url'];
 
     /**
-     * @param bool $isInCode               whether the value is in a script, a style, or an attribute value that is code
-     * @param bool $isInSandboxedDocument  whether the value is in the document of a frame whose sandbox isolates it
-     * @param bool $isSchemeOpen           whether the value may be (or be part of) the scheme of a URL, or follows a
-     *                                     scheme running code
-     * @param bool $isInUnquotedValue      whether the value is (or starts) an unquoted attribute value
-     * @param bool $isAfterUnknownScheme   whether the value follows a scheme running code, or text only known when
-     *                                     rendering, in a URL: a start of its own doesn't keep it from being code
+     * @param bool $isInCode              whether the value is in a script, a style, or an attribute value that is code
+     * @param bool $isInSandboxedDocument whether the value is in the document of a frame whose sandbox isolates it
+     * @param bool $isSchemeOpen          whether the value may be (or be part of) the scheme of a URL, or follows a
+     *                                    scheme running code
+     * @param bool $isInUnquotedValue     whether the value is (or starts) an unquoted attribute value
+     * @param bool $isAfterUnknownScheme  whether the value follows a scheme running code, or text only known when
+     *                                    rendering, in a URL: a start of its own doesn't keep it from being code
      */
     public function __construct(
         private readonly string $tag,
@@ -71,7 +71,7 @@ final class PrintPosition
 
     /**
      * Whether the sinks of the value printed here take back the `url_scheme` taint that a start of the value's own
-     * removed (`'/users/'.$name`, see Psalm's TaintShadows): after a scheme running code, it is code anyway
+     * removed (`'/users/'.$name`, see Psalm's TaintShadows): after a scheme running code, it is code anyway.
      *
      * @psalm-mutation-free
      */
@@ -82,7 +82,7 @@ final class PrintPosition
 
     /**
      * The taints a value printed here is a sink for, given the strategies of its escapings, the outermost first (null for
-     * one only known when rendering): none for a value printed raw
+     * one only known when rendering): none for a value printed raw.
      *
      * @param list<string|null> $strategies
      */
@@ -113,7 +113,7 @@ final class PrintPosition
     }
 
     /**
-     * Whether $attribute of a tag is code
+     * Whether $attribute of a tag is code.
      *
      * @psalm-pure
      */
@@ -123,7 +123,7 @@ final class PrintPosition
     }
 
     /**
-     * Whether one of the escapings has one of the strategies $safe
+     * Whether one of the escapings has one of the strategies $safe.
      *
      * @param list<string|null> $strategies
      * @param list<string>      $safe

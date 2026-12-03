@@ -84,9 +84,7 @@ final class PrintNodeAnalyzer
     }
 
     /**
-     * The literal strategy of the escaping $expression, `html` if not given, null if only known when rendering
-     *
-     * @psalm-mutation-free
+     * The literal strategy of the escaping $expression, `html` if not given, null if only known when rendering.
      */
     private static function getStrategy(FilterExpression $expression): ?string
     {
