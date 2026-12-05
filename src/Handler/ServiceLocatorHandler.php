@@ -278,18 +278,26 @@ final class ServiceLocatorHandler implements AfterClassLikeVisitInterface, After
     {
         $expr = $event->getExpr();
         $source = $event->getStatementsSource();
+        // Only a parameter or a property holding a service locator is refined: check that before fetching types.
+        $entry = null;
+        if ($expr instanceof Variable) {
+            if (!\is_string($expr->name) || [] === self::$parameters || !$source->getSource() instanceof MethodAnalyzer) {
+                return null;
+            }
+            $method = $event->getContext()->calling_method_id;
+            $entry = null === $method ? null : self::$parameters[$method.'$'.$expr->name] ?? null;
+            if (null === $entry) {
+                return null;
+            }
+        } elseif (!$expr instanceof PropertyFetch || !$expr->name instanceof Identifier || ([] === self::$properties && [] === self::$subscribers)) {
+            return null;
+        }
         $provider = $source->getNodeTypeProvider();
         $original = $provider->getType($expr);
         if (null === $original || null !== self::getServices($original)) {
             return null;
         }
-        $entry = null;
-        if ($expr instanceof Variable && \is_string($expr->name) && $source->getSource() instanceof MethodAnalyzer) {
-            $method = $event->getContext()->calling_method_id;
-            if (null !== $method) {
-                $entry = self::$parameters[$method.'$'.$expr->name] ?? null;
-            }
-        } elseif ($expr instanceof PropertyFetch && $expr->name instanceof Identifier) {
+        if ($expr instanceof PropertyFetch && $expr->name instanceof Identifier) {
             $receiver = $provider->getType($expr->var);
             foreach ($receiver?->getAtomicTypes() ?? [] as $object) {
                 if (!$object instanceof TNamedObject || !$event->getCodebase()->classlike_storage_provider->has($object->value)) {
