@@ -189,6 +189,8 @@ A constant whose value Psalm does not know, like one defined at run time, takes 
 ```
 
 The filters, functions and tests a template calls, the methods it calls on its variables, and the arrow functions it gives them go through their PHP callables like PHP calls.
+An attribute that isn't a public property or a method of its object, like `user.name`, gives what `offsetGet()`, `__get()` or `__call()` returns. A plugin knowing more about what Twig gives for the attributes of some classes, like an ORM whose `__get()` calls a method named after the attribute, gives its taint flows with an `AttributeProviderInterface` registered with `Context::addAttributeProvider()`.
+
 The analyzer finds the callables in the extensions that the `twig` service of the `containerXml` adds, loaded by the `autoloader` of the Psalm configuration:
 
 ```php
