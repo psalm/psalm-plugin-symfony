@@ -250,7 +250,7 @@ final class PrintNodeAnalyzer
      *
      * `attribute(item, 'name')` is `item.name`, and `attribute(item, 'name', arguments)` also gives what
      * `item.name(arguments)` gives. `attribute(item, name)`, whose name is only known when rendering, gives any public
-     * property or method of the classes of `item` (see Context::getAttributePath()), and the taints of the whole of
+     * property or method of the classes of `item` (see Context::getAttributeChain()), and the taints of the whole of
      * `item` and of its arguments: the methods it may call aren't given them.
      *
      * The arrow functions given to a method are called with its object and its other arguments, and what they return
@@ -267,8 +267,7 @@ final class PrintNodeAnalyzer
         // the values of the internal Twig\Template::ANY_CALL, ARRAY_CALL and METHOD_CALL
         $type = $expression->getAttribute('type');
 
-        $path = Context::getAttributePath($expression);
-        $objectSources = null === $path ? [] : $this->context->getObjectAttributeSources($path[0], $path[1]);
+        $objectSources = $this->context->getObjectAttributeSources($expression);
 
         $arguments = $expression->hasNode('arguments') ? $expression->getNode('arguments') : null;
         $fetched = [];
@@ -370,7 +369,7 @@ final class PrintNodeAnalyzer
      */
     public function getIncludedVariables(?Node $variables): array
     {
-        $includedVariables = ['keyed' => [], 'unkeyed' => [], 'whole' => [], 'objects' => [], 'printed' => []];
+        $includedVariables = ['keyed' => [], 'unkeyed' => [], 'whole' => [], 'objects' => [], 'unkeyedObjects' => [], 'wholeObjects' => [], 'printed' => []];
 
         if (null === $variables) {
             return $includedVariables;
@@ -379,6 +378,7 @@ final class PrintNodeAnalyzer
         if (!$variables instanceof ArrayExpression) {
             // an array the analysis can't tell the keys of: its own keyed paths tell what is in which key
             $includedVariables['whole'] = $this->getTaintSources($variables);
+            $includedVariables['wholeObjects'] = $this->context->getObjectsAttributeBases($variables);
 
             return $includedVariables;
         }
@@ -397,6 +397,7 @@ final class PrintNodeAnalyzer
                 $includedVariables['keyed'][$name] = $sources;
             } else {
                 $includedVariables['unkeyed'] = [...$includedVariables['unkeyed'], ...$sources];
+                $includedVariables['unkeyedObjects'] = [...$includedVariables['unkeyedObjects'], ...$this->context->getObjectsAttributeBases($value)];
             }
         }
 
