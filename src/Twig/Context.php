@@ -113,8 +113,8 @@ final class Context
      * open a tag nor leave a quoted attribute, which is what Psalm's `html` and `has_quotes` stand for, and what it
      * removes for htmlspecialchars() with ENT_QUOTES. `url` is rawurlencode(), which Psalm says removes these and
      * `url_component` and `header`. None of them removes any other taint: the escaped value is still SQL, a shell
-     * argument, a secret... Like for htmlspecialchars(), Psalm doesn't tell in which context the value is printed: a
-     * strategy used in the wrong one (`html` in a `<script>`) isn't reported.
+     * argument, a secret... Where in the markup the value is printed, the strategy may not be enough (`html` in a
+     * `<script>`): PrintPosition adds the sinks of that position on the value before its escaping.
      */
     private const ESCAPING_STRATEGIES = [
         'html' => TaintKind::INPUT_HTML | TaintKind::INPUT_HAS_QUOTES,
@@ -241,6 +241,36 @@ final class Context
 
         $this->taint->addPath($source, $sink, 'arg');
         $this->parentNodes[] = $sink;
+    }
+
+    /**
+     * Makes $node a sink of $taints for what it prints, from $sources: where in the markup it prints its value, escaping
+     * the value for HTML text isn't enough (see PrintPosition). The sink is reported at the line of $node.
+     *
+     * After a scheme running code, or text only known when rendering, in a URL, the value takes back the `url_scheme`
+     * taint a start of its own removed, as a shadow (Psalm releases without these shadows don't remove it).
+     *
+     * @param list<DataFlowNode> $sources
+     */
+    public function addPositionSink(PrintNode $node, PrintPosition $position, array $sources, int $taints): void
+    {
+        // a node of the print's own: the sink sees the value once, however many nodes it comes from (a variable is both
+        // an object and a string)
+        $value = $this->getNode($node, 'twig_print_position', 'value');
+        foreach ($sources as $source) {
+            $this->taint->addPath($source, $value, 'arg');
+        }
+
+        $sink = $this->getNode($node, 'twig_print_position', 'sink')->setTaints($taints);
+        $this->taint->addSink($sink);
+        $shadow = TaintKind::class.'::SHADOW_URL_SCHEME';
+        $restoredTaints = $position->isAfterUnknownScheme() && \defined($shadow) ? (int) \constant($shadow) : 0;
+        if (0 === $restoredTaints) {
+            $this->taint->addPath($value, $sink, 'arg');
+        } else {
+            /** @psalm-suppress TooManyArguments the Psalm releases without the constant don't take restored taints */
+            $this->taint->addPath($value, $sink, 'arg', 0, 0, 0, $restoredTaints);
+        }
     }
 
     /**

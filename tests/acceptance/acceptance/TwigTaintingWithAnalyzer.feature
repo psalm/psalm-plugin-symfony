@@ -3320,7 +3320,10 @@ Feature: Twig tainting with analyzer
       <h1>{{ _self.link('<i>home</i>', untrusted) }}</h1>
       """
     When I run Psalm with taint analysis
-    And I see no errors
+    Then I see these errors
+      | Type             | Message                     |
+      | TaintedUrlScheme | Detected tainted URL scheme |
+    And I see no other errors
 
   Scenario: A macro parameter with the name of a tainted parameter is displayed with only the raw filter, given something else
     Given I have the following code
