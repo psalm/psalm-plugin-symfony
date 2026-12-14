@@ -65,9 +65,9 @@ final class CachedTemplatesRegistry
             $oldNotation = $baseName;
         }
 
-        if (null !== $oldNotation && false !== strpos($oldNotation, ':')) {
-            /** @psalm-suppress PossiblyUndefinedArrayOffset */
-            list($bundleName, $rest) = explode(':', $oldNotation, 2);
+        $notationParts = null === $oldNotation ? [] : explode(':', $oldNotation, 2);
+        if (2 === count($notationParts)) {
+            list($bundleName, $rest) = $notationParts;
             /** @psalm-suppress PossiblyUndefinedArrayOffset */
             list($revTemplateName, $revRest) = explode(':', strrev($rest), 2);
             $pathParts = explode('/', strrev($revRest));

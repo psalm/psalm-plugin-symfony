@@ -33,6 +33,9 @@ final class PrintNodeAnalyzer
     /** @var Context */
     private $context;
 
+    /** @var array{Node, list<DataFlowNode>}|null a printed value and its sources, analyzed once for its sinks (see analyzePrintNode()) */
+    private $printedValue;
+
     /**
      * @psalm-capabilities read-props
      */
@@ -41,7 +44,11 @@ final class PrintNodeAnalyzer
         $this->context = $context;
     }
 
-    public function analyzePrintNode(PrintNode $node): void
+    /**
+     * What $node prints is part of what the template outputs. Where in the markup it is printed ($position), escaping it
+     * for HTML text may not be enough: the value before its escapings is a sink there (see PrintPosition).
+     */
+    public function analyzePrintNode(PrintNode $node, ?PrintPosition $position = null): void
     {
         $expression = $node->getNode('expr');
 
@@ -49,9 +56,46 @@ final class PrintNodeAnalyzer
             throw new \RuntimeException('The expr node has an expected type.');
         }
 
-        foreach ($this->getPrintedTaintSources($expression) as $source) {
+        // the strategies of the escapings of the value, the outermost first: Twig escapes for HTML what an explicit
+        // escaping for another strategy gives
+        $strategies = [];
+        $value = $expression;
+        while ($value instanceof FilterExpression && self::isEscapingFilter($value)) {
+            $strategies[] = self::getStrategy($value);
+            $value = $value->getNode('node');
+        }
+        $sinkTaints = null === $position ? 0 : $position->getSinkTaints($strategies);
+
+        if (null !== $position && 0 !== $sinkTaints && [] !== $strategies) {
+            $this->printedValue = [$value, $this->getTaintSources($value)];
+            $this->context->addPositionSink($node, $position, $this->printedValue[1], $sinkTaints);
+        }
+
+        $sources = $this->getPrintedTaintSources($expression);
+        $this->printedValue = null;
+
+        if (null !== $position && 0 !== $sinkTaints && [] === $strategies) {
+            $this->context->addPositionSink($node, $position, $sources, $sinkTaints);
+        }
+
+        foreach ($sources as $source) {
             $this->context->addSink($node, $source);
         }
+    }
+
+    /**
+     * The literal strategy of the escaping $expression, `html` if not given, null if only known when rendering.
+     */
+    private static function getStrategy(FilterExpression $expression): ?string
+    {
+        $strategy = TemplateReads::getArgument($expression, 0, 'strategy');
+        if (null === $strategy) {
+            return 'html';
+        }
+
+        $name = $strategy instanceof ConstantExpression ? $strategy->getAttribute('value') : null;
+
+        return \is_string($name) ? $name : null;
     }
 
     /**
@@ -86,6 +130,10 @@ final class PrintNodeAnalyzer
      */
     public function getTaintSources(Node $expression): array
     {
+        if (null !== $this->printedValue && $this->printedValue[0] === $expression) {
+            return $this->printedValue[1];
+        }
+
         if ($expression instanceof FilterExpression) {
             if (self::isEscapingFilter($expression)) {
                 // the escaped value without the taints its strategy removes; autoescaping outputs the markup of a macro
@@ -146,7 +194,7 @@ final class PrintNodeAnalyzer
 
         if ($expression instanceof ArrowFunctionExpression) {
             // an arrow function the analysis doesn't know the calls of: its parameters are given nothing
-            return [$this->context->callArrow($expression, [], [], $this->getTaintSources(...))[0]];
+            return [$this->context->callArrow($expression, [], $this->getTaintSources(...))[0]];
         }
 
         $arrow = $expression instanceof HasSomeBinary || $expression instanceof HasEveryBinary ? $expression->getNode('right') : null;
@@ -161,7 +209,6 @@ final class PrintNodeAnalyzer
                     array_map(static fn (DataFlowNode $source): array => [$source, 'arrayvalue-fetch'], $sources),
                     array_map(static fn (DataFlowNode $source): array => [$source, 'arraykey-fetch'], $sources),
                 ],
-                [...$this->context->getObjectsAttributeBases($array, true), ...$this->context->getObjectsAttributeBases($array)],
                 $this->getTaintSources(...),
             );
 
@@ -197,12 +244,12 @@ final class PrintNodeAnalyzer
      * Context::getReceiverTaintSources()), and of its arguments.
      *
      * `item.name` and `item.name(...)` of an object give its property or what its method returns: those of the
-     * classes of the values given to the template for `item` (see Context::getObjectAttributeSources()). So do the
+     * classes of the values given to the template for `item` (see Context::getObjectAttributeSource()). So do the
      * chains of them, `item.name.next`, from the classes `item.name` is declared to give.
      *
      * `attribute(item, 'name')` is `item.name`, and `attribute(item, 'name', arguments)` also gives what
      * `item.name(arguments)` gives. `attribute(item, name)`, whose name is only known when rendering, gives any public
-     * property or method of the classes of `item` (see Context::getAttributeChain()), and the taints of the whole of
+     * property or method of the classes of `item` (see TemplateReads::getAttributeStep()), and the taints of the whole of
      * `item` and of its arguments: the methods it may call aren't given them.
      *
      * The arrow functions given to a method are called with its object and its other arguments, and what they return
@@ -219,7 +266,7 @@ final class PrintNodeAnalyzer
         // the values of the internal Twig\Template::ANY_CALL, ARRAY_CALL and METHOD_CALL
         $type = $expression->getAttribute('type');
 
-        $objectSources = $this->context->getObjectAttributeSources($expression);
+        $objectSources = [$this->context->getObjectAttributeSource($expression)];
 
         $arguments = $expression->hasNode('arguments') ? $expression->getNode('arguments') : null;
         $fetched = [];
@@ -241,8 +288,8 @@ final class PrintNodeAnalyzer
                 return [...$fetched, ...$objectSources];
             }
         } elseif (!$attribute instanceof ConstantExpression) {
-            // `attribute(item, name)`: the calls the name is made of still run
-            $this->getTaintSources($attribute);
+            // `attribute(item, name)`: the calls the name is made of still run, and the magic methods take it
+            $this->context->addAttributeNameSources($expression, $this->getTaintSources($attribute));
         }
 
         // the arrow functions given to the method, which it may call with its object and its other arguments, and
@@ -251,7 +298,6 @@ final class PrintNodeAnalyzer
             $arguments instanceof ArrayExpression ? array_column($arguments->getKeyValuePairs(), 'value') : [],
             $this->getTaintSources(...),
             $sources,
-            $node,
         );
         $argumentSources = 'array' !== $type && $attribute instanceof ConstantExpression
             ? $this->getArgumentTaintSources($arguments, $getArgumentSources)
@@ -321,7 +367,7 @@ final class PrintNodeAnalyzer
      */
     public function getIncludedVariables(?Node $variables): array
     {
-        $includedVariables = ['keyed' => [], 'unkeyed' => [], 'whole' => [], 'objects' => [], 'unkeyedObjects' => [], 'wholeObjects' => [], 'printed' => []];
+        $includedVariables = ['keyed' => [], 'unkeyed' => [], 'whole' => [], 'printed' => []];
 
         if (null === $variables) {
             return $includedVariables;
@@ -330,7 +376,6 @@ final class PrintNodeAnalyzer
         if (!$variables instanceof ArrayExpression) {
             // an array the analysis can't tell the keys of: its own keyed paths tell what is in which key
             $includedVariables['whole'] = $this->getTaintSources($variables);
-            $includedVariables['wholeObjects'] = $this->context->getObjectsAttributeBases($variables);
 
             return $includedVariables;
         }
@@ -339,7 +384,6 @@ final class PrintNodeAnalyzer
             $sources = $this->getTaintSources($value);
             if ($key instanceof ConstantExpression) {
                 $name = (string) $key->getAttribute('value');
-                $includedVariables['objects'][$name] = $this->context->getObjectsAttributeBases($value);
                 if ($value instanceof NameExpression) {
                     // what the variable holds, apart from what it prints
                     $sources = $this->context->taintObjectVariable($value);
@@ -349,7 +393,6 @@ final class PrintNodeAnalyzer
                 $includedVariables['keyed'][$name] = $sources;
             } else {
                 $includedVariables['unkeyed'] = [...$includedVariables['unkeyed'], ...$sources];
-                $includedVariables['unkeyedObjects'] = [...$includedVariables['unkeyedObjects'], ...$this->context->getObjectsAttributeBases($value)];
             }
         }
 
@@ -362,17 +405,17 @@ final class PrintNodeAnalyzer
      */
     private function getIncludedOutput(FunctionExpression $expression): ?DataFlowNode
     {
-        $template = Context::getArgument($expression, 0, 'template');
+        $template = TemplateReads::getArgument($expression, 0, 'template');
         if (!$template instanceof ConstantExpression || !\is_string($template->getAttribute('value'))) {
             return null;
         }
 
-        $withContext = Context::getArgument($expression, 2, 'with_context');
+        $withContext = TemplateReads::getArgument($expression, 2, 'with_context');
 
         return $this->context->includeTemplate(
             $expression,
             $template->getAttribute('value'),
-            $this->getIncludedVariables(Context::getArgument($expression, 1, 'variables')),
+            $this->getIncludedVariables(TemplateReads::getArgument($expression, 1, 'variables')),
             !$withContext instanceof ConstantExpression || false !== $withContext->getAttribute('value'),
         );
     }
@@ -391,20 +434,9 @@ final class PrintNodeAnalyzer
         $arguments = [];
         foreach ($callArguments->getKeyValuePairs() as ['key' => $key, 'value' => $value]) {
             if ($value instanceof SpreadUnary) {
-                // the items of an unpacked array can give any parameter, and hold the objects of the array's items
-                $unpacked = $value->getNode('node');
-                $bases = [];
-                foreach ($unpacked instanceof ArrayExpression ? $unpacked->getKeyValuePairs() : [] as ['value' => $item]) {
-                    $bases = [...$bases, ...$this->context->getObjectsAttributeBases($item)];
-                }
-
-                $sources = $this->getTaintSources($unpacked);
-                $arguments[] = [
-                    null,
-                    $sources,
-                    $unpacked instanceof ArrayExpression ? $bases : $this->context->getObjectsAttributeBases($unpacked, true),
-                    $sources,
-                ];
+                // the items of an unpacked array can give any parameter
+                $sources = $this->getTaintSources($value->getNode('node'));
+                $arguments[] = [null, $sources, $sources];
                 continue;
             }
 
@@ -414,7 +446,6 @@ final class PrintNodeAnalyzer
             $arguments[] = [
                 \is_int($position) || ctype_digit((string) $position) ? (int) $position : (string) $position,
                 $sources,
-                $this->context->getObjectsAttributeBases($value),
                 $value instanceof NameExpression ? $this->context->taintPrintedVariable($value) : $sources,
             ];
         }

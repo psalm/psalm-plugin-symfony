@@ -18,6 +18,7 @@ use Twig\Node\ModuleNode;
 use Twig\Node\Node;
 use Twig\Node\PrintNode;
 use Twig\Node\SetNode;
+use Twig\Node\WithNode;
 use Twig\NodeTraverser;
 use Twig\NodeVisitor\NodeVisitorInterface;
 
@@ -32,12 +33,16 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
     /** @var iterable<ModuleNode> the templates embedded in the template, which `embed` displays */
     private $embeddedTemplates = [];
 
+    /** @var PrintPositionVisitor|null where in the markup the template prints each value, if found before */
+    private $positions;
+
     /**
      * @psalm-capabilities read-props
      */
-    public function __construct(Context $context)
+    public function __construct(Context $context, ?PrintPositionVisitor $positions = null)
     {
         $this->context = $context;
+        $this->positions = $positions;
         $this->expressionAnalyzer = new PrintNodeAnalyzer($context);
     }
 
@@ -49,7 +54,7 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
         }
 
         if ($node instanceof PrintNode) {
-            $this->expressionAnalyzer->analyzePrintNode($node);
+            $this->expressionAnalyzer->analyzePrintNode($node, $this->positions?->getPosition($node));
         }
 
         if ($node instanceof SetNode && !$node->getAttribute('capture')) {
@@ -64,7 +69,7 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
                     $this->context->taintAssignmentFromSources(
                         $name,
                         $this->expressionAnalyzer->getTaintSources($values[$i]),
-                        objectsOf: $values[$i],
+                        value: $values[$i],
                         markupSources: $this->expressionAnalyzer->getMarkupSources($values[$i]),
                     );
                 }
@@ -95,6 +100,10 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
             $this->analyzeIncludeNode($node, $env);
         }
 
+        if ($node instanceof WithNode) {
+            $this->context->enterWith($node, $this->expressionAnalyzer->getIncludedVariables($node->hasNode('variables') ? $node->getNode('variables') : null));
+        }
+
         if ($node instanceof MacroNode) {
             $this->context->enterMacro($node);
         }
@@ -111,6 +120,10 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
 
         if ($node instanceof ForNode) {
             $this->context->leaveLoop();
+        }
+
+        if ($node instanceof WithNode) {
+            $this->context->leaveWith();
         }
 
         if ($node instanceof MacroNode) {
@@ -137,7 +150,7 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
         /** @var iterable<ModuleNode> */
         $this->embeddedTemplates = $node->getAttribute('embedded_templates') ?? [];
 
-        $this->context->setMacroImports($node);
+        $this->context->setModule($node);
 
         $parent = $node->hasNode('parent') ? $node->getNode('parent') : null;
         if ($parent instanceof ConstantExpression && \is_string($parent->getAttribute('value'))) {
@@ -168,15 +181,14 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
 
         $this->context->enterLoop(array_map(static fn (array $target): string => (string) $target[0]->getAttribute('name'), $targets));
         foreach ($targets as [$variable, $pathType]) {
-            // the value target holds the objects of the items of what is looped over
-            $objectsOf = 'arrayvalue-fetch' === $pathType ? $sequence : null;
-            $this->context->taintAssignmentFromSources($variable, $sources, $pathType, true, $objectsOf, true);
+            $this->context->taintAssignmentFromSources($variable, $sources, $pathType, true, 'arrayvalue-fetch' === $pathType ? $sequence : null, true);
         }
     }
 
     /**
      * `include` and `embed` display what the included template outputs, given the variables of `with` and unless
-     * `only` the context of this template. The blocks an `embed` overrides are displayed with this context.
+     * `only` the context of this template. The blocks an `embed` overrides are displayed with this context and
+     * these variables.
      */
     private function analyzeIncludeNode(IncludeNode $node, Environment $env): void
     {
@@ -193,17 +205,20 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
             $template = $node->getNode('expr');
         }
 
+        $variables = $this->expressionAnalyzer->getIncludedVariables($node->hasNode('variables') ? $node->getNode('variables') : null);
         if ($template instanceof ConstantExpression && \is_string($template->getAttribute('value'))) {
             $this->context->addOutput($this->context->includeTemplate(
                 $node,
                 $template->getAttribute('value'),
-                $this->expressionAnalyzer->getIncludedVariables($node->hasNode('variables') ? $node->getNode('variables') : null),
+                $variables,
                 !$node->getAttribute('only'),
             ));
         }
 
         if (null !== $embeddedTemplate) {
+            $this->context->enterWith($node, $variables);
             (new NodeTraverser($env, [$this]))->traverse($embeddedTemplate->getNode('blocks'));
+            $this->context->leaveWith();
         }
     }
 }

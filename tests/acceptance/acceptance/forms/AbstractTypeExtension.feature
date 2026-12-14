@@ -49,7 +49,7 @@ Feature: FormType templates
     When I run Psalm
     Then I see these errors
       | Type  | Message                       |
-      | InvalidReturnType | The declared return type 'iterable<mixed, class-string<Symfony\Component\Form\FormTypeInterface>>' for TestExtension::getExtendedTypes is incorrect, got 'Generator<int, stdClass::class, mixed, void>' |
+      | InvalidReturnType | The declared return type 'iterable<mixed, class-string<Symfony\Component\Form\FormTypeInterface>>' for TestExtension::getExtendedTypes is incorrect, got 'Generator<int, stdClass::class, mixed, null>' |
 
     And I see no other errors
 

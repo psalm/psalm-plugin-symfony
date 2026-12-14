@@ -7,13 +7,14 @@ Feature: Twig objects of expressions
     Given I have the following config
       """
       <?xml version="1.0"?>
-      <psalm errorLevel="8" findUnusedCode="false">
+      <psalm totallyTyped="true" autoloader="autoload.php">
         <projectFiles>
           <directory name="."/>
           <directory name="templates"/>
           <ignoreFiles allowMissingFiles="true">
             <directory name="../../vendor" />
             <directory name="./cache" />
+            <file name="./Library.php" />
           </ignoreFiles>
         </projectFiles>
         <fileExtensions>
@@ -21,9 +22,31 @@ Feature: Twig objects of expressions
            <extension name=".twig" checker="../../src/Twig/TemplateFileAnalyzer.php" scanner="../../src/Twig/TemplateFileScanner.php"/>
         </fileExtensions>
         <plugins>
-          <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin" />
+          <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
+            <containerXml>container.xml</containerXml>
+          </pluginClass>
         </plugins>
       </psalm>
+      """
+    And I have the following code in "container.xml"
+      """
+      <?xml version="1.0" encoding="utf-8"?>
+      <container xmlns="http://symfony.com/schema/dic/services">
+        <services>
+          <service id="twig" class="Twig\Environment" public="true">
+            <call method="addExtension"><argument type="service" id="app.twig_extension"/></call>
+          </service>
+          <service id="app.twig_extension" class="TwigExtension"/>
+        </services>
+      </container>
+      """
+    And I have the following code in "autoload.php"
+      """
+      <?php
+
+      if (is_file(__DIR__.'/TwigExtension.php')) {
+          require_once __DIR__.'/TwigExtension.php';
+      }
       """
     And I have the following code preamble
       """
@@ -67,6 +90,10 @@ Feature: Twig objects of expressions
     And I have the following "part.html.twig" template
       """
       <h1>{{ given.name|raw }}</h1>
+      """
+    And I have the following "block.html.twig" template
+      """
+      {% block body %}{% endblock %}
       """
     When I run Psalm with taint analysis
     Then I see these errors
@@ -113,6 +140,10 @@ Feature: Twig objects of expressions
       """
       <h1>{{ given.name|raw }}</h1>
       """
+    And I have the following "block.html.twig" template
+      """
+      {% block body %}{% endblock %}
+      """
     When I run Psalm with taint analysis
     And I see no errors
 
@@ -127,3 +158,265 @@ Feature: Twig objects of expressions
       | {% set d = {o: 1, p: title ~ 2} %}{{ d.o.name\|raw }} |
       | {% for i in 1..3 %}{{ i.name\|raw }}{% endfor %}      |
       | {% set u = users\|length %}{{ u.name\|raw }}          |
+
+  Scenario Outline: An attribute of what an expression of the template gives is not that of another class
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class Title { public string $name = ''; public ?User $owner = null; }
+      $clean = new Title();
+      $clean->owner = $user;
+      echo twig()->render('index.html.twig', ['user' => $user, 'clean' => $clean, 'cleans' => [$clean], 'users' => [$user], 't' => untrusted(), 'missing' => null]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <template>
+      """
+    And I have the following "part.html.twig" template
+      """
+      <h1>{{ given.name|raw }}</h1>
+      """
+    And I have the following "block.html.twig" template
+      """
+      {% block body %}{% endblock %}
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | template                                                                                                       |
+      | {{ {o: clean}.o.name\|raw }}                                                                                   |
+      | {% set d = {o: clean, u: user} %}{{ d.o.name\|raw }}                                                           |
+      | {{ [clean, user][0].name\|raw }}                                                                               |
+      | {% set d = {o: {p: clean}} %}{{ d.o.p.name\|raw }}                                                             |
+      | {{ ({u: user}\|merge({o: clean})).o.name\|raw }}                                                               |
+      | {{ ({o: user}\|merge({o: clean})).o.name\|raw }}                                                               |
+      | {{ (cleans\|map(u => u))[0].name\|raw }}                                                                       |
+      | {{ (cleans\|slice(0, 1))[0].name\|raw }}                                                                       |
+      | {{ (cleans\|filter(u => u.name))[0].name\|raw }}                                                               |
+      | {{ (cleans\|find(u => u.name)).name\|raw }}                                                                    |
+      | {% for row in cleans\|batch(2, clean) %}{% for u in row %}{{ u.name\|raw }}{% endfor %}{% endfor %}            |
+      | {% for u in [clean] %}{{ u.name\|raw }}{% endfor %}                                                            |
+      | {{ (user ? clean : missing).name\|raw }}                                                                       |
+      | {{ (missing ?? clean).name\|raw }}                                                                             |
+      | {{ (clean ?: missing).name\|raw }}                                                                             |
+      | {{ (missing\|default(clean)).name\|raw }}                                                                      |
+      | {{ (cleans\|reduce((carry, u) => u, clean)).name\|raw }}                                                       |
+      | {{ max(cleans).name\|raw }}                                                                                    |
+      | {{ _context.clean.name\|raw }}                                                                                 |
+      | {% include 'part.html.twig' with {given: {name: 'a'}} only %}                                                  |
+      | {% include 'part.html.twig' with {given: user}\|merge({given: clean}) only %}                                  |
+      | {% include 'part.html.twig' with {(missing): clean} only %}                                                    |
+      | {% macro show(given) %}{{ given.name\|raw }}{% endmacro %}{{ _self.show((missing ?: clean)\|default(clean)) }} |
+      | {% macro show(given) %}{{ given.v.name\|raw }}{% endmacro %}{{ _self.show({v: clean}) }}                       |
+
+  Scenario Outline: The first key read of an array of the template is not an attribute of an object
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class Title { public string $name = ''; public ?User $owner = null; }
+      $clean = new Title();
+      $clean->owner = $user;
+      echo twig()->render('index.html.twig', ['user' => $user, 'clean' => $clean, 'cleans' => [$clean], 'users' => [$user], 't' => untrusted(), 'missing' => null]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <template>
+      """
+    And I have the following "part.html.twig" template
+      """
+      <h1>{{ given.name|raw }}</h1>
+      """
+    And I have the following "block.html.twig" template
+      """
+      {% block body %}{% endblock %}
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | template                                                                                         |
+      | {% set o = {name: 'a', u: t} %}{{ {name: 'a', u: user}.name\|raw }}                              |
+      | {% macro show(given) %}{{ given.name\|raw }}{% endmacro %}{{ _self.show({name: 'a', u: user}) }} |
+      | {% for o in [{name: missing, u: user}] %}{{ o.name\|raw }}{% endfor %}                           |
+      | {{ ({u: user}\|merge({name: 'a'})).name\|raw }}                                                  |
+
+  Scenario Outline: A tainted attribute of an object an expression of the template gives is displayed with only the raw filter
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class Title { public string $name = ''; public ?User $owner = null; }
+      $clean = new Title();
+      $clean->owner = $user;
+      echo twig()->render('index.html.twig', ['user' => $user, 'clean' => $clean, 'cleans' => [$clean], 'users' => [$user], 't' => untrusted(), 'missing' => null]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <template>
+      """
+    And I have the following "part.html.twig" template
+      """
+      <h1>{{ given.name|raw }}</h1>
+      """
+    And I have the following "block.html.twig" template
+      """
+      {% block body %}{% endblock %}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+    Examples:
+      | template                                                                                                          |
+      | {{ [clean, user][1].name\|raw }}                                                                                  |
+      | {% set d = {o: {p: user}} %}{{ d.o.p.name\|raw }}                                                                 |
+      | {{ ({o: clean}\|merge({o: user})).o.name\|raw }}                                                                  |
+      | {{ (cleans\|map(u => u.owner))[0].name\|raw }}                                                                    |
+      | {{ (cleans\|map(u => {o: u.owner}))[0].o.name\|raw }}                                                             |
+      | {{ (cleans\|column('owner'))[0].name\|raw }}                                                                      |
+      | {{ (users\|filter(u => u.id))[0].name\|raw }}                                                                     |
+      | {{ cleans\|map(u => u.owner.name)\|first\|raw }}                                                                  |
+      | {% for row in [1]\|batch(2, user) %}{{ row[1].name\|raw }}{% endfor %}                                            |
+      | {{ (cleans\|reduce((carry, u) => u.owner, missing)).name\|raw }}                                                  |
+      | {{ (cleans\|reduce((carry, u) => carry, user)).name\|raw }}                                                       |
+      | {{ {(t): user}.o.name\|raw }}                                                                                     |
+      | {{ [...cleans, user][2].name\|raw }}                                                                              |
+      | {% include 'part.html.twig' with {given: clean}\|merge({given: user}) only %}                                     |
+      | {% macro show(given) %}{{ given.name\|raw }}{% endmacro %}{{ _self.show((missing ?: user)\|default(clean)) }}     |
+      | {% with {given: user} %}{{ given.name\|raw }}{% endwith %}                                                        |
+      | {% with {given: t} %}{{ given\|raw }}{% endwith %}                                                                |
+      | {% with {given: user} %}{% include 'part.html.twig' %}{% endwith %}                                               |
+      | {% embed 'block.html.twig' with {given: user} %}{% block body %}{{ given.name\|raw }}{% endblock %}{% endembed %} |
+      | {% embed 'block.html.twig' with {given: t} %}{% block body %}{{ given\|raw }}{% endblock %}{% endembed %}         |
+
+  Scenario Outline: A variable of a with is not set after it, and takes back its value
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class Title { public string $name = ''; public ?User $owner = null; }
+      $clean = new Title();
+      $clean->owner = $user;
+      echo twig()->render('index.html.twig', ['user' => $user, 'clean' => $clean, 'cleans' => [$clean], 'users' => [$user], 't' => untrusted(), 'missing' => null]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <template>
+      """
+    And I have the following "part.html.twig" template
+      """
+      <h1>{{ given.name|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | template                                                                          |
+      | {% set given = clean %}{% with {given: user} %}{% endwith %}{{ given.name\|raw }} |
+      | {% with {other: user} %}{% set given = t %}{% endwith %}{{ given\|raw }}          |
+      | {% set given = t %}{% with {given: clean} %}{{ given.name\|raw }}{% endwith %}    |
+
+  Scenario Outline: A tainted property of an object a filter or a function gives is displayed with only the raw filter
+    Given I have the following code in "TwigExtension.php"
+      """
+      <?php
+      /** @psalm-api */
+      final class Title { public string $name = ''; }
+
+      final class TwigExtension extends \Twig\Extension\AbstractExtension
+      {
+          #[\Override]
+          public function getFilters(): array
+          {
+              return [
+                  new \Twig\TwigFilter('app_user', [self::class, 'user']),
+                  new \Twig\TwigFilter('app_title', [self::class, 'title']),
+                  new \Twig\TwigFilter('app_users', [self::class, 'users']),
+                  new \Twig\TwigFilter('app_unknown', [self::class, 'unknown']),
+                  new \Twig\TwigFilter('app_text', [self::class, 'text']),
+              ];
+          }
+          #[\Override]
+          public function getFunctions(): array { return [new \Twig\TwigFunction('app_user', [self::class, 'user'])]; }
+          public static function user(): User { return new User(); }
+          public static function title(): Title { return new Title(); }
+          /** @return array{first: User, other: Title} */
+          public static function users(): array { return ['first' => new User(), 'other' => new Title()]; }
+          /** @psalm-suppress MissingReturnType */
+          public static function unknown() { return new User(); }
+          public static function text(): string { return ''; }
+      }
+      """
+    And I have the following code
+      """
+      echo twig()->render('index.html.twig', ['value' => 1]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <template>
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+    Examples:
+      | template                                                                               |
+      | {{ (value\|app_user).name\|raw }}                                                      |
+      | {{ app_user().name\|raw }}                                                             |
+      | {{ (value\|app_users).first.name\|raw }}                                               |
+      | {{ (value\|app_unknown).name\|raw }}                                                   |
+      | {% macro show(given) %}{{ given.name\|raw }}{% endmacro %}{{ _self.show(app_user()) }} |
+
+  Scenario Outline: A property of an object a filter gives is not that of another class
+    Given I have the following code in "TwigExtension.php"
+      """
+      <?php
+      /** @psalm-api */
+      final class Title { public string $name = ''; }
+
+      final class TwigExtension extends \Twig\Extension\AbstractExtension
+      {
+          #[\Override]
+          public function getFilters(): array
+          {
+              return [
+                  new \Twig\TwigFilter('app_user', [self::class, 'user']),
+                  new \Twig\TwigFilter('app_title', [self::class, 'title']),
+                  new \Twig\TwigFilter('app_users', [self::class, 'users']),
+                  new \Twig\TwigFilter('app_unknown', [self::class, 'unknown']),
+                  new \Twig\TwigFilter('app_text', [self::class, 'text']),
+              ];
+          }
+          #[\Override]
+          public function getFunctions(): array { return [new \Twig\TwigFunction('app_user', [self::class, 'user'])]; }
+          public static function user(): User { return new User(); }
+          public static function title(): Title { return new Title(); }
+          /** @return array{first: User, other: Title} */
+          public static function users(): array { return ['first' => new User(), 'other' => new Title()]; }
+          /** @psalm-suppress MissingReturnType */
+          public static function unknown() { return new User(); }
+          public static function text(): string { return ''; }
+      }
+      """
+    And I have the following code
+      """
+      echo twig()->render('index.html.twig', ['value' => 1]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <template>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | template                                 |
+      | {{ (value\|app_title).name\|raw }}       |
+      | {{ (value\|app_users).other.name\|raw }} |
+      | {{ (value\|app_text).name\|raw }}        |
+      | {{ (value\|app_user).id\|raw }}          |

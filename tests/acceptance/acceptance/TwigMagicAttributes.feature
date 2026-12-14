@@ -682,3 +682,784 @@ Feature: Twig magic attributes
       """
     When I run Psalm with taint analysis
     And I see no errors
+
+  Scenario Outline: What the offsetGet of an ArrayAccess object returns for a key is displayed
+    Given I have the following code
+      """
+      /**
+       * @psalm-api
+       * @extends ArrayAccess<string, string>
+       */
+      interface Items extends ArrayAccess
+      {
+      }
+
+      /** @psalm-api */
+      final class UserItems implements Items
+      {
+          private string $value = '';
+
+          public string $title = '';
+
+          public function set(string $value): void
+          {
+              $this->value = $value;
+              $this->title = $value;
+          }
+
+          #[\Override]
+          public function offsetExists(mixed $offset): bool
+          {
+              return true;
+          }
+
+          #[\Override]
+          public function offsetGet(mixed $offset): mixed
+          {
+              return $this->value;
+          }
+
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void
+          {
+          }
+
+          #[\Override]
+          public function offsetUnset(mixed $offset): void
+          {
+          }
+      }
+
+      /**
+       * @psalm-api
+       * @implements ArrayAccess<string, string>
+       */
+      final class CleanItems implements ArrayAccess
+      {
+          #[\Override]
+          public function offsetExists(mixed $offset): bool
+          {
+              return true;
+          }
+
+          #[\Override]
+          public function offsetGet(mixed $offset): mixed
+          {
+              return 'literal';
+          }
+
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void
+          {
+          }
+
+          #[\Override]
+          public function offsetUnset(mixed $offset): void
+          {
+          }
+      }
+
+      /** @psalm-api */
+      final class Page
+      {
+          public string $title = '';
+
+          public function getExtra(): string
+          {
+              return $this->title;
+          }
+      }
+
+      $user = new UserItems();
+      $user->set(untrusted());
+      $page = new Page();
+      $page->title = untrusted();
+
+      /** @param <type> $items */
+      function show(<class> $items, string $name): void
+      {
+          echo twig()->render('index.html.twig', ['items' => $items, 'name' => $name]);
+      }
+
+      show($user, 'title');
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ <expression>|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+    Examples:
+      | type                        | class       | expression             |
+      | UserItems                   | UserItems   | items['extra']         |
+      | UserItems                   | UserItems   | items[name]            |
+      | Items                       | Items       | items.extra            |
+      | Items                       | Items       | items['extra']         |
+      | Items                       | Items       | items[name]            |
+      | Items                       | Items       | attribute(items, name) |
+      | ArrayAccess<string, string> | ArrayAccess | items.extra            |
+      | ArrayAccess<string, string> | ArrayAccess | items['extra']         |
+      | ArrayAccess<string, string> | ArrayAccess | items[name]            |
+      | ArrayAccess<string, string> | ArrayAccess | attribute(items, name) |
+
+  Scenario Outline: A key of an object gives nothing of another class, nor what the object does not give for a key
+    Given I have the following code
+      """
+      /**
+       * @psalm-api
+       * @extends ArrayAccess<string, string>
+       */
+      interface Items extends ArrayAccess
+      {
+      }
+
+      /** @psalm-api */
+      final class UserItems implements Items
+      {
+          private string $value = '';
+
+          public string $title = '';
+
+          public function set(string $value): void
+          {
+              $this->value = $value;
+              $this->title = $value;
+          }
+
+          #[\Override]
+          public function offsetExists(mixed $offset): bool
+          {
+              return true;
+          }
+
+          #[\Override]
+          public function offsetGet(mixed $offset): mixed
+          {
+              return $this->value;
+          }
+
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void
+          {
+          }
+
+          #[\Override]
+          public function offsetUnset(mixed $offset): void
+          {
+          }
+      }
+
+      /**
+       * @psalm-api
+       * @implements ArrayAccess<string, string>
+       */
+      final class CleanItems implements ArrayAccess
+      {
+          #[\Override]
+          public function offsetExists(mixed $offset): bool
+          {
+              return true;
+          }
+
+          #[\Override]
+          public function offsetGet(mixed $offset): mixed
+          {
+              return 'literal';
+          }
+
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void
+          {
+          }
+
+          #[\Override]
+          public function offsetUnset(mixed $offset): void
+          {
+          }
+      }
+
+      /** @psalm-api */
+      final class Page
+      {
+          public string $title = '';
+
+          public function getExtra(): string
+          {
+              return $this->title;
+          }
+      }
+
+      $user = new UserItems();
+      $user->set(untrusted());
+      $page = new Page();
+      $page->title = untrusted();
+
+      /** @param <type> $items */
+      function show(<type> $items, string $name): void
+      {
+          echo twig()->render('index.html.twig', ['items' => $items, 'name' => $name]);
+      }
+
+      show(<object>, 'title');
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ <expression>|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | type       | object           | expression     |
+      | CleanItems | new CleanItems() | items['extra'] |
+      | CleanItems | new CleanItems() | items[name]    |
+      | CleanItems | new CleanItems() | items.extra    |
+      | Page       | $page            | items['title'] |
+      | Page       | $page            | items['extra'] |
+      | Page       | $page            | items[name]    |
+
+  Scenario Outline: The key of an ArrayAccess object can have the characters of a chain of attributes
+    Given I have the following code
+      """
+      /**
+       * @psalm-api
+       * @implements ArrayAccess<string, string>
+       */
+      abstract class Items implements ArrayAccess
+      {
+          /** @psalm-flow ($value) -> $this->$name */
+          abstract public function set(string $name, string $value): void;
+
+          /** @psalm-flow $this->$offset -> return */
+          #[\Override]
+          abstract public function offsetGet(mixed $offset): mixed;
+      }
+
+      /** @psalm-suppress InvalidReturnType */
+      function items(): Items {}
+
+      $items = items();
+      $items->set('<key>', untrusted());
+      echo twig()->render('index.html.twig', ['items' => $items]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ items['<key>']|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+    Examples:
+      | key       |
+      | tags[]    |
+      | user.name |
+      | name()    |
+      | *         |
+      | a#b{}     |
+
+  Scenario Outline: Another key of an ArrayAccess object than the one with the characters of a chain of attributes is displayed
+    Given I have the following code
+      """
+      /**
+       * @psalm-api
+       * @implements ArrayAccess<string, string>
+       */
+      abstract class Items implements ArrayAccess
+      {
+          /** @psalm-flow ($value) -> $this->$name */
+          abstract public function set(string $name, string $value): void;
+
+          /** @psalm-flow $this->$offset -> return */
+          #[\Override]
+          abstract public function offsetGet(mixed $offset): mixed;
+      }
+
+      /** @psalm-suppress InvalidReturnType */
+      function items(): Items {}
+
+      $items = items();
+      $items->set('<key>', untrusted());
+      echo twig()->render('index.html.twig', ['items' => $items]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ items['<read>']|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | key    | read |
+      | tags[] | tags |
+      | name() | name |
+      | name   | *    |
+
+  Scenario Outline: Twig does not call the __get of an object without __isset
+    Given I have the following code
+      """
+      /** @psalm-api */
+      class Bag
+      {
+          private string $value = '';
+
+          public function set(string $value): void
+          {
+              $this->value = $value;
+          }
+
+          public function __get(string $name): string
+          {
+              return $this->value;
+          }
+      }
+
+      $bag = new Bag();
+      $bag->set(untrusted());
+
+      function show(Bag $bag): void
+      {
+          echo twig()->render('index.html.twig', ['bag' => $bag]);
+      }
+
+      show($bag);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ <expression>|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | expression              |
+      | bag.extra               |
+      | attribute(bag, 'extra') |
+
+  Scenario: Twig calls the __get of an object whose class inherits it and declares __isset
+    Given I have the following code
+      """
+      /** @psalm-api */
+      class Bag
+      {
+          private string $value = '';
+
+          public function set(string $value): void
+          {
+              $this->value = $value;
+          }
+
+          public function __get(string $name): string
+          {
+              return $this->value;
+          }
+      }
+
+      /** @psalm-api */
+      final class ChildBag extends Bag
+      {
+          public function __isset(string $name): bool
+          {
+              return true;
+          }
+      }
+
+      $bag = new ChildBag();
+      $bag->set(untrusted());
+
+      function show(Bag $bag): void
+      {
+          echo twig()->render('index.html.twig', ['bag' => $bag]);
+      }
+
+      show($bag);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ bag.extra|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+  Scenario Outline: The magic methods of an object take the name of an attribute only known when rendering
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class Bag
+      {
+          public function __get(string $name): string
+          {
+              return 'No ' . $name;
+          }
+
+          public function __isset(string $name): bool
+          {
+              return true;
+          }
+      }
+
+      /** @psalm-api */
+      final class Calls
+      {
+          /** @param array<array-key, mixed> $arguments */
+          public function __call(string $name, array $arguments): string
+          {
+              return 'No ' . $name;
+          }
+      }
+
+      /**
+       * @psalm-api
+       * @implements ArrayAccess<string, string>
+       */
+      final class Items implements ArrayAccess
+      {
+          #[\Override]
+          public function offsetExists(mixed $offset): bool
+          {
+              return true;
+          }
+
+          #[\Override]
+          public function offsetGet(mixed $offset): mixed
+          {
+              return 'No ' . $offset;
+          }
+
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void
+          {
+          }
+
+          #[\Override]
+          public function offsetUnset(mixed $offset): void
+          {
+          }
+      }
+
+      /** @psalm-api */
+      final class Holder
+      {
+          public Bag $bag;
+
+          public function __construct()
+          {
+              $this->bag = new Bag();
+          }
+      }
+
+      /** @psalm-api */
+      final class Page
+      {
+          public string $title = 'literal';
+      }
+
+      echo twig()->render('index.html.twig', ['object' => new <class>(), 'name' => untrusted()]);
+      """
+    And I have the following "part.html.twig" template
+      """
+      {{ attribute(part, name)|raw }}
+      """
+    And I have the following "index.html.twig" template
+      """
+      {% macro show(m, n) %}{{ attribute(m, n)|raw }}{% endmacro %}
+      <h1><template></h1>
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+    Examples:
+      | class  | template                                               |
+      | Bag    | {{ attribute(object, name)\|raw }}                     |
+      | Calls  | {{ attribute(object, name)\|raw }}                     |
+      | Items  | {{ attribute(object, name)\|raw }}                     |
+      | Items  | {{ object[name]\|raw }}                                |
+      | Holder | {{ attribute(object.bag, name)\|raw }}                 |
+      | Bag    | {% include 'part.html.twig' with {part: object} %}     |
+      | Holder | {% include 'part.html.twig' with {part: object.bag} %} |
+      | Bag    | {{ _self.show(object, name) }}                         |
+
+  Scenario Outline: The name of an attribute only known when rendering is given to no other object and to no other attribute
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class Bag
+      {
+          public function __get(string $name): string
+          {
+              return 'No ' . $name;
+          }
+
+          public function __isset(string $name): bool
+          {
+              return true;
+          }
+      }
+
+      /** @psalm-api */
+      final class Calls
+      {
+          /** @param array<array-key, mixed> $arguments */
+          public function __call(string $name, array $arguments): string
+          {
+              return 'No ' . $name;
+          }
+      }
+
+      /**
+       * @psalm-api
+       * @implements ArrayAccess<string, string>
+       */
+      final class Items implements ArrayAccess
+      {
+          #[\Override]
+          public function offsetExists(mixed $offset): bool
+          {
+              return true;
+          }
+
+          #[\Override]
+          public function offsetGet(mixed $offset): mixed
+          {
+              return 'No ' . $offset;
+          }
+
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void
+          {
+          }
+
+          #[\Override]
+          public function offsetUnset(mixed $offset): void
+          {
+          }
+      }
+
+      /** @psalm-api */
+      final class Holder
+      {
+          public Bag $bag;
+
+          public function __construct()
+          {
+              $this->bag = new Bag();
+          }
+      }
+
+      /** @psalm-api */
+      final class Page
+      {
+          public string $title = 'literal';
+      }
+
+      echo twig()->render('index.html.twig', ['object' => new <class>(), 'name' => untrusted()]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1><template></h1>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | class | template                                                                                  |
+      | Page  | {{ attribute(object, name)\|raw }}                                                        |
+      | Bag   | {{ attribute(object, name) }}{{ object.title\|raw }}                                      |
+      | Bag   | {{ attribute(object, name) }}{{ attribute(object, 'title')\|raw }}                        |
+      | Bag   | {{ attribute(object, name) }}{% for n in ['a', 'b'] %}{{ object.other\|raw }}{% endfor %} |
+
+  Scenario Outline: A method that is not public does not hide the getter of its attribute
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class Page
+      {
+          private string $value = '';
+
+          public function set(string $value): void
+          {
+              $this->value = $value;
+          }
+
+          public function getTitle(): string
+          {
+              return $this->title();
+          }
+
+          <visibility> function title(): string
+          {
+              return $this->value;
+          }
+      }
+
+      $page = new Page();
+      $page->set(untrusted());
+      echo twig()->render('index.html.twig', ['page' => $page]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ <expression>|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+    Examples:
+      | visibility | expression   |
+      | private    | page.title   |
+      | protected  | page.title   |
+      | private    | page.title() |
+
+  Scenario: A public method hides the getter of its attribute
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class Page
+      {
+          private string $value = '';
+
+          public function set(string $value): void
+          {
+              $this->value = $value;
+          }
+
+          public function getTitle(): string
+          {
+              return $this->value;
+          }
+
+          public function title(): string
+          {
+              return 'literal';
+          }
+      }
+
+      $page = new Page();
+      $page->set(untrusted());
+      echo twig()->render('index.html.twig', ['page' => $page]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ page.title|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+  Scenario Outline: A method of an interface with many implementations returns what each of them returns
+    Given I have the following code
+      """
+      interface Twenty { public function title(): string; }
+      interface Nine extends Twenty {}
+      interface Eight extends Nine {}
+      interface Clean { public function title(): string; }
+      final class Page1 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page2 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page3 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page4 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page5 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page6 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page7 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page8 implements Eight { #[\Override] public function title(): string { return untrusted(); } }
+      final class Page9 implements Nine { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page10 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page11 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page12 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page13 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page14 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page15 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page16 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page17 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page18 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page19 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page20 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Other implements Clean { #[\Override] public function title(): string { return 'literal'; } }
+
+      function show(<type> $page): void
+      {
+          echo twig()->render('index.html.twig', ['page' => $page]);
+      }
+
+      show(new <class>());
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ page.title|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+    Examples:
+      | type   | class |
+      | Eight  | Page8 |
+      | Nine   | Page8 |
+      | Twenty | Page8 |
+
+  Scenario Outline: A method of an interface returns nothing of the many implementations of another one
+    Given I have the following code
+      """
+      interface Twenty { public function title(): string; }
+      interface Nine extends Twenty {}
+      interface Eight extends Nine {}
+      interface Clean { public function title(): string; }
+      final class Page1 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page2 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page3 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page4 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page5 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page6 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page7 implements Eight { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page8 implements Eight { #[\Override] public function title(): string { return untrusted(); } }
+      final class Page9 implements Nine { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page10 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page11 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page12 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page13 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page14 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page15 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page16 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page17 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page18 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page19 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Page20 implements Twenty { #[\Override] public function title(): string { return 'literal'; } }
+      final class Other implements Clean { #[\Override] public function title(): string { return 'literal'; } }
+
+      function show(<type> $page): void
+      {
+          echo twig()->render('index.html.twig', ['page' => $page]);
+      }
+
+      show(new <class>());
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ page.title|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | type  | class |
+      | Clean | Other |
