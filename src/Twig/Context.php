@@ -2680,8 +2680,12 @@ final class Context
         $graph->addNode($name);
         $graph->addNode($destination);
         foreach ($classes as $objectClass) {
-            $storage = $codebase->classlike_storage_provider->has($objectClass) ? $codebase->classlike_storage_provider->get($objectClass) : null;
-            foreach (null === $storage ? [] : self::getMagicMethods($codebase, $storage, $attribute) as [$methodName, , $method]) {
+            if (!$codebase->classlike_storage_provider->has($objectClass)) {
+                continue;
+            }
+
+            $storage = $codebase->classlike_storage_provider->get($objectClass);
+            foreach (self::getMagicMethods($codebase, $storage, $attribute) as [$methodName, , $method]) {
                 $methods = [FunctionLikeAnalyzer::getCasedBodyMethodId($codebase, new MethodIdentifier($storage->name, $methodName)) => $method];
                 foreach (self::getOverrides($storage, $methodName) as $override => $overrideMethod) {
                     $methods[$override] = $overrideMethod;
