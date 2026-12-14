@@ -490,7 +490,7 @@ final class TemplateReads
         if (null === $value) {
             return match ($name) {
                 // an item of their first argument, or one of their arguments
-                'cycle', 'random', 'min', 'max' => [] === $operands ? self::getSequence([]) : new Operation(Operation::UNION, [$item($operands[0]), ...\in_array($name, ['min', 'max'], true) ? $operands : [self::getSequence($operands)]]),
+                'cycle', 'random', 'min', 'max' => new Operation(Operation::UNION, [...array_map($item, \array_slice($operands, 0, 1)), ...$operands]),
                 default => $call,
             };
         }
