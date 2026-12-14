@@ -237,6 +237,7 @@ final class AppExtension extends AbstractExtension
 - `attribute(item, name)` with a name only known when rendering may call any public method of `item`, and gives the name to its magic methods.
 - An attribute that isn't a public property or a method of its object, like `user.name`, gives what `offsetGet()`, `__get()` (if there is an `__isset()`, without which Twig doesn't call it) or `__call()` returns; `user['name']` only what `offsetGet()` returns.
 - An attribute of an object whose class Psalm can't tell (a `mixed`, an `object`, a property or a method without a type) gives what the objects of every class having it give, so it can report the taints of a class the object is never of. Declare the types of the variables given to the template, and those of the properties and the methods it reads, to get only what their classes give.
+- A macro or a template calling itself is followed until it is given types it was already given. If it is given others each time, like an ever deeper array, the arrays given to the calls after the 8th are of an unknown type: their attributes are those of any class.
 - In an included template, a `needs_context` callable gets the including template's context (unless `only`) and the `with` variables.
 - `AddTaintsInterface` and `RemoveTaintsInterface` handlers (like Psalm's own for `json_encode()` and `htmlspecialchars()`) get the call's PHP counterpart: a `FuncCall`, `StaticCall` or `MethodCall` with the template's literal arguments.
 
