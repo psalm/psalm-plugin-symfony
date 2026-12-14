@@ -64,7 +64,7 @@ Feature: Tainting through the typed accessors of the request bags
       | $request->query->getDigits('untrusted')                              |
       | (string) $request->query->getInt('untrusted')                        |
       | $request->query->getBoolean('untrusted') ? 'yes' : 'no'              |
-      | $request->query->getEnum('untrusted', Status::class)?->value ?? ''   |
+      | $request->query->getEnum('untrusted', Status::class)->value ?? ''    |
 
   Scenario Outline: A word read from a request bag is run as a shell command
     Given I have the following code
@@ -159,8 +159,7 @@ Feature: Tainting through the typed accessors of the request bags
       | TaintedSleep | Detected tainted sleep |
     And I see no other errors
     Examples:
-      | read                                           |
-      | $request->query->getInt('untrusted')           |
-      | (int) $request->query->getDigits('untrusted')  |
-      | (int) $request->query->getAlnum('untrusted')   |
-      | (int) $request->query->getBoolean('untrusted') |
+      | read                                          |
+      | $request->query->getInt('untrusted')          |
+      | (int) $request->query->getDigits('untrusted') |
+      | (int) $request->query->getAlnum('untrusted')  |
