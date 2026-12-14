@@ -11,6 +11,7 @@ use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\String_;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psalm\Codebase;
 use Psalm\Context;
@@ -22,9 +23,8 @@ class ServiceLocatorHandlerTest extends TestCase
 {
     /**
      * The handler runs after every expression: it must not read types unless a service locator was found.
-     *
-     * @dataProvider provideExpressions
      */
+    #[DataProvider('provideExpressions')]
     public function testItDoesNotFetchTypesWithoutServiceLocators(Expr $expr): void
     {
         foreach (['parameters', 'properties', 'subscribers'] as $property) {
@@ -41,7 +41,7 @@ class ServiceLocatorHandlerTest extends TestCase
         ));
     }
 
-    public function provideExpressions(): array
+    public static function provideExpressions(): array
     {
         return [
             'variable' => [new Variable('container')],
