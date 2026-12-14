@@ -3,13 +3,15 @@
 namespace Psalm\SymfonyPsalmPlugin\Tests\Symfony;
 
 use Composer\InstalledVersions;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Psalm\SymfonyPsalmPlugin\Symfony\SymfonyVersion;
 use Symfony\Component\HttpKernel\Kernel;
 
-/**
- * @testdox SymfonyVersionTest
- */
+#[TestDox('SymfonyVersionTest')]
 class SymfonyVersionTest extends TestCase
 {
     public function testDetectsTheVersionOfAPackage(): void
@@ -20,10 +22,9 @@ class SymfonyVersionTest extends TestCase
     /**
      * Loading the kernel fails where a class it extends isn't installed (symfony/dependency-injection for http-kernel
      * 8.1): the version is read without loading it.
-     *
-     * @runInSeparateProcess
-     * @preserveGlobalState disabled
      */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testDetectsTheVersionWithoutLoadingTheKernel(): void
     {
         $version = SymfonyVersion::detectMajorVersion('symfony/http-kernel');
@@ -37,9 +38,7 @@ class SymfonyVersionTest extends TestCase
         $this->assertNull(SymfonyVersion::detectMajorVersion('symfony/not-installed'));
     }
 
-    /**
-     * @dataProvider normalizedVersions
-     */
+    #[DataProvider('normalizedVersions')]
     public function testReadsTheMajorVersion(?string $normalizedVersion, ?string $majorVersion): void
     {
         $this->assertSame($majorVersion, SymfonyVersion::getMajorVersion($normalizedVersion));
@@ -48,7 +47,7 @@ class SymfonyVersionTest extends TestCase
     /**
      * @return iterable<array{?string, ?string}>
      */
-    public function normalizedVersions(): iterable
+    public static function normalizedVersions(): iterable
     {
         yield 'release' => ['7.4.1.0', '7'];
         yield 'branch' => ['8.1.9999999.9999999-dev', '8'];
