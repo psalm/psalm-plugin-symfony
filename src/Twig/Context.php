@@ -2238,6 +2238,8 @@ final class Context
      * a traversable object), which a loop over it gives. Also the chains of attributes, `a.b`, which give what Twig
      * gives for `b` from the objects of the type `a` is declared with (see getObjectAttribute()). For an integration
      * giving a variable to a template: the template doesn't tell the classes of its variables.
+     *
+     * @psalm-api
      */
     public static function taintTemplateVariableAttributes(Codebase $codebase, string $templateName, string $variableName, Union $type): void
     {

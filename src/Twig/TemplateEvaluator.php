@@ -235,17 +235,13 @@ final class TemplateEvaluator
      * Runs $operation with the variables $variables, which then take back their values.
      *
      * @param array<array-key, Values> $variables
-     *
-     * @return Values
      */
-    private function runWith(array $variables, Operation $operation): array
+    private function runWith(array $variables, Operation $operation): void
     {
         $outer = array_intersect_key($this->variables, $variables);
         $this->variables = array_replace($this->variables, $variables);
-        $values = $this->run($operation);
+        $this->run($operation);
         $this->variables = array_replace(array_diff_key($this->variables, $variables), $outer);
-
-        return $values;
     }
 
     /**
@@ -261,23 +257,12 @@ final class TemplateEvaluator
         foreach ($operands as $operand) {
             if (Operation::ARROW === $operand->kind) {
                 $values = self::join($given);
-                $this->runArrow($operand, self::join([$values, $this->getItems($values)]));
+                $names = array_map(static fn (Operation $parameter): string => (string) $parameter->name, \array_slice($operand->operands, 1));
+                $this->runWith(array_fill_keys($names, self::join([$values, $this->getItems($values)])), $operand->operands[0]);
             }
         }
 
         return $given;
-    }
-
-    /**
-     * @param Values $values what each of its parameters is given
-     *
-     * @return Values what the arrow function gives
-     */
-    private function runArrow(Operation $arrow, array $values): array
-    {
-        $names = array_map(static fn (Operation $parameter): string => (string) $parameter->name, \array_slice($arrow->operands, 1));
-
-        return $this->runWith(array_fill_keys($names, $values), $arrow->operands[0]);
     }
 
     /**

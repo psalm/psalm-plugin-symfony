@@ -134,7 +134,7 @@ final class TemplateReads
             foreach ($reads->includedTemplates as $templateName => $_) {
                 if (!isset($templates[$templateName])) {
                     $templates[$templateName] = true;
-                    $pending[] = self::get($this->twig, (string) $templateName);
+                    $pending[] = self::get($this->twig, $templateName);
                 }
             }
         }
@@ -175,8 +175,10 @@ final class TemplateReads
 
             /** @var iterable<ModuleNode> $embeddedTemplates */
             $embeddedTemplates = $node instanceof ModuleNode ? $node->getAttribute('embedded_templates') ?? [] : [];
-            foreach ([...iterator_to_array($node, false), ...$embeddedTemplates] as $child) {
-                $number($child);
+            foreach ([$node, $embeddedTemplates] as $children) {
+                foreach ($children as $child) {
+                    $number($child);
+                }
             }
         };
         $number($module);
@@ -239,7 +241,7 @@ final class TemplateReads
         }
 
         if ($node instanceof GetAttrExpression) {
-            return new Operation(Operation::ATTRIBUTE, $this->readOperands($node), self::getAttributeStep($node), $this->attributeIds[$node]);
+            return new Operation(Operation::ATTRIBUTE, $this->readOperands($node), self::getAttributeStep($node), $this->attributeIds[$node] ?? '');
         }
 
         if ($node instanceof ArrowFunctionExpression) {
@@ -466,7 +468,7 @@ final class TemplateReads
     {
         $arguments = $macro->getNode('arguments');
         if ($arguments instanceof ArrayExpression) {
-            return array_map(
+            return array_values(array_map(
                 static function (array $pair): string {
                     $name = (string) $pair['key']->getAttribute('name');
 
@@ -474,7 +476,7 @@ final class TemplateReads
                     return str_starts_with($name, self::RESERVED_NAME_PREFIX) ? substr($name, \strlen(self::RESERVED_NAME_PREFIX)) : $name;
                 },
                 $arguments->getKeyValuePairs(),
-            );
+            ));
         }
 
         // Twig < 3.15 gives the default values by name
