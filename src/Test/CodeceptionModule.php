@@ -256,7 +256,7 @@ XML;
         }
 
         /** @var list<array{type: string, file_path: string, line_from: int}> $issues */
-        $issues = json_decode((string) $cli->output, true, flags: JSON_THROW_ON_ERROR);
+        $issues = json_decode($cli->output, true, flags: JSON_THROW_ON_ERROR);
         $lines = [];
         foreach ($issues as $issue) {
             if ($issue['type'] === $type && str_ends_with($issue['file_path'], DIRECTORY_SEPARATOR.$filename)) {
