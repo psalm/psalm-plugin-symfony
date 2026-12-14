@@ -189,8 +189,6 @@ A constant whose value Psalm does not know, like one defined at run time, takes 
 ```
 
 The filters, functions and tests a template calls, the methods it calls on its variables, and the arrow functions it gives them go through their PHP callables like PHP calls.
-An attribute that isn't a public property or a method of its object, like `user.name`, gives what `offsetGet()`, `__get()` or `__call()` returns. A plugin knowing more about what Twig gives for the attributes of some classes, like an ORM whose `__get()` calls a method named after the attribute, gives its taint flows with an `AttributeProviderInterface` registered with `Context::addAttributeProvider()`.
-
 The analyzer finds the callables in the extensions that the `twig` service of the `containerXml` adds, loaded by the `autoloader` of the Psalm configuration:
 
 ```php
@@ -236,9 +234,26 @@ final class AppExtension extends AbstractExtension
 
 - A callable's `@psalm-taint-escape`, `@psalm-taint-sink` (conditional ones too, resolved with the call's literal arguments), `@psalm-flow`, `@psalm-taint-source` and `@psalm-taint-specialize` work as in PHP calls.
 - `html`, `html_attr`, `js` and `css` remove `html` and `has_quotes`; `url` also removes `url_component` and `header`. A custom strategy goes through the escaper a `setEscaper()` call in the scanned PHP files registers.
-- `attribute(item, name)` with a name only known when rendering may call any public method of `item`.
+- `attribute(item, name)` with a name only known when rendering may call any public method of `item`, and gives the name to its magic methods.
+- An attribute that isn't a public property or a method of its object, like `user.name`, gives what `offsetGet()`, `__get()` (if there is an `__isset()`, without which Twig doesn't call it) or `__call()` returns; `user['name']` only what `offsetGet()` returns.
+- An attribute of an object whose class Psalm can't tell (a `mixed`, an `object`, a property or a method without a type) gives what the objects of every class having it give, so it can report the taints of a class the object is never of. Declare the types of the variables given to the template, and those of the properties and the methods it reads, to get only what their classes give.
 - In an included template, a `needs_context` callable gets the including template's context (unless `only`) and the `with` variables.
 - `AddTaintsInterface` and `RemoveTaintsInterface` handlers (like Psalm's own for `json_encode()` and `htmlspecialchars()`) get the call's PHP counterpart: a `FuncCall`, `StaticCall` or `MethodCall` with the template's literal arguments.
+
+A plugin knowing more about the attributes of some classes, like those of an ORM whose `__get()` calls a method named after the attribute, can give their taint flows with an `AttributeProviderInterface` (experimental: it uses internal classes of Psalm, which can change in any release).
+Register it before the analysis, for example in an `AfterCodebasePopulatedInterface` handler:
+
+```php
+final class AccessorProvider implements AfterCodebasePopulatedInterface, AttributeProviderInterface
+{
+    public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
+    {
+        Context::addAttributeProvider(self::class);
+    }
+
+    // public static function getAttributeSources(...)
+}
+```
 
 [See the cases of the PHP callables.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/TwigCallableBodies.feature)
 [See the cases of the arrow functions, `attribute()`, the escaping strategies and the included contexts.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/TwigArrowsAttributesEscapers.feature)

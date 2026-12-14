@@ -32,12 +32,16 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
     /** @var iterable<ModuleNode> the templates embedded in the template, which `embed` displays */
     private $embeddedTemplates = [];
 
+    /** @var PrintPositionVisitor|null where in the markup the template prints each value, if found before */
+    private $positions;
+
     /**
      * @psalm-capabilities read-props
      */
-    public function __construct(Context $context)
+    public function __construct(Context $context, ?PrintPositionVisitor $positions = null)
     {
         $this->context = $context;
+        $this->positions = $positions;
         $this->expressionAnalyzer = new PrintNodeAnalyzer($context);
     }
 
@@ -49,7 +53,7 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
         }
 
         if ($node instanceof PrintNode) {
-            $this->expressionAnalyzer->analyzePrintNode($node);
+            $this->expressionAnalyzer->analyzePrintNode($node, $this->positions?->getPosition($node));
         }
 
         if ($node instanceof SetNode && !$node->getAttribute('capture')) {
@@ -64,7 +68,7 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
                     $this->context->taintAssignmentFromSources(
                         $name,
                         $this->expressionAnalyzer->getTaintSources($values[$i]),
-                        objectsOf: $values[$i],
+                        value: $values[$i],
                         markupSources: $this->expressionAnalyzer->getMarkupSources($values[$i]),
                     );
                 }
@@ -137,7 +141,7 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
         /** @var iterable<ModuleNode> */
         $this->embeddedTemplates = $node->getAttribute('embedded_templates') ?? [];
 
-        $this->context->setMacroImports($node);
+        $this->context->setModule($node);
 
         $parent = $node->hasNode('parent') ? $node->getNode('parent') : null;
         if ($parent instanceof ConstantExpression && \is_string($parent->getAttribute('value'))) {
@@ -168,9 +172,7 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
 
         $this->context->enterLoop(array_map(static fn (array $target): string => (string) $target[0]->getAttribute('name'), $targets));
         foreach ($targets as [$variable, $pathType]) {
-            // the value target holds the objects of the items of what is looped over
-            $objectsOf = 'arrayvalue-fetch' === $pathType ? $sequence : null;
-            $this->context->taintAssignmentFromSources($variable, $sources, $pathType, true, $objectsOf, true);
+            $this->context->taintAssignmentFromSources($variable, $sources, $pathType, true, 'arrayvalue-fetch' === $pathType ? $sequence : null, true);
         }
     }
 
