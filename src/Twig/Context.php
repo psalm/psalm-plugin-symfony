@@ -112,8 +112,8 @@ final class Context
     /** the attribute of a chain whose name is only known when rendering: any public property or method (see getAttributePath()) */
     private const ANY_ATTRIBUTE = '*';
 
-    /** the class of the objects whose class the analysis can't tell (see getAnyObjectAttribute()) */
-    private const ANY_CLASS = '*';
+    /** what the nodes of the attributes of the objects whose class the analysis can't tell start with (see getAnyObjectAttribute()) */
+    private const ANY_OBJECT = '*';
 
     /** the filters returning an item of the array they are given */
     private const ITEM_FILTERS = ['first', 'last'];
@@ -124,8 +124,8 @@ final class Context
      * open a tag nor leave a quoted attribute, which is what Psalm's `html` and `has_quotes` stand for, and what it
      * removes for htmlspecialchars() with ENT_QUOTES. `url` is rawurlencode(), which Psalm says removes these and
      * `url_component` and `header`. None of them removes any other taint: the escaped value is still SQL, a shell
-     * argument, a secret... Like for htmlspecialchars(), Psalm doesn't tell in which context the value is printed: a
-     * strategy used in the wrong one (`html` in a `<script>`) isn't reported.
+     * argument, a secret... Where in the markup the value is printed, the strategy may not be enough (`html` in a
+     * `<script>`): PrintPosition adds the sinks of that position on the value before its escaping.
      */
     private const ESCAPING_STRATEGIES = [
         'html' => TaintKind::INPUT_HTML | TaintKind::INPUT_HAS_QUOTES,
@@ -216,10 +216,10 @@ final class Context
     /** @var array<string, array<string, MacroNode>> template name => its macros, by name (see getTemplateReads()) */
     private static $templateMacros = [];
 
-    /** @var array<string, DataFlowNode|null> class and chain of attributes => what Twig gives for the chain from an object of the class (see getObjectAttribute()) */
+    /** @var array<string, DataFlowNode|null> class and attribute => what Twig gives for the attribute of an object of the class (see getObjectAttribute()) */
     private static $objectAttributes = [];
 
-    /** @var array<string, list<Union>> class and attribute => the types of what Twig gives for the attribute of an object of the class (see getAttributeTypes()) */
+    /** @var array<string, list<Union>> type and attribute => the types of what Twig gives for the attribute of an object of the type (see getAttributeTypes()) */
     private static array $attributeTypes = [];
 
     /** @var array<lowercase-string, list<ClassLikeStorage>>|null class or interface => the classes extending or implementing it */
@@ -227,6 +227,9 @@ final class Context
 
     /** @var array<lowercase-string, non-empty-list<array{string, MethodStorage, string}>>|null method name => the methods of that name of every class, with their method id and class */
     private static $methodsByName;
+
+    /** @var array<string, non-empty-list<DataFlowNode>> class and method => what a call of the method on an object of the class returns (see getMethodReturns()) */
+    private static array $methodReturns = [];
 
     /** @var array<class-string<AttributeProviderInterface>, true> the providers of what Twig reads through code the analysis can't follow (see addAttributeProvider()) */
     private static array $attributeProviders = [];
@@ -264,6 +267,36 @@ final class Context
 
         $this->taint->addPath($source, $sink, 'arg');
         $this->parentNodes[] = $sink;
+    }
+
+    /**
+     * Makes $node a sink of $taints for what it prints, from $sources: where in the markup it prints its value, escaping
+     * the value for HTML text isn't enough (see PrintPosition). The sink is reported at the line of $node.
+     *
+     * After a scheme running code, or text only known when rendering, in a URL, the value takes back the `url_scheme`
+     * taint a start of its own removed, as a shadow (Psalm releases without these shadows don't remove it).
+     *
+     * @param list<DataFlowNode> $sources
+     */
+    public function addPositionSink(PrintNode $node, PrintPosition $position, array $sources, int $taints): void
+    {
+        // a node of the print's own: the sink sees the value once, however many nodes it comes from (a variable is both
+        // an object and a string)
+        $value = $this->getNode($node, 'twig_print_position', 'value');
+        foreach ($sources as $source) {
+            $this->taint->addPath($source, $value, 'arg');
+        }
+
+        $sink = $this->getNode($node, 'twig_print_position', 'sink')->setTaints($taints);
+        $this->taint->addSink($sink);
+        $shadow = TaintKind::class.'::SHADOW_URL_SCHEME';
+        $restoredTaints = $position->isAfterUnknownScheme() && \defined($shadow) ? (int) \constant($shadow) : 0;
+        if (0 === $restoredTaints) {
+            $this->taint->addPath($value, $sink, 'arg');
+        } else {
+            /** @psalm-suppress TooManyArguments the Psalm releases without the constant don't take restored taints */
+            $this->taint->addPath($value, $sink, 'arg', 0, 0, 0, $restoredTaints);
+        }
     }
 
     /**
@@ -384,9 +417,10 @@ final class Context
     /**
      * The variable whose objects $expression, `variable.a.b(...)`, reads a chain of attributes of, and that chain:
      * `a`, then `b()` of what `a` gives (`()` for a method call). An attribute whose name is only known when rendering,
-     * `attribute(variable, name)`, is `*`: any of them (see getObjectAttribute()). A key read like `variable['a']`, which
-     * an array or an ArrayAccess has, is `a{}`. Null for an attribute of something else than a variable, or for a chain
-     * of more than MAX_ATTRIBUTE_DEPTH attributes.
+     * `attribute(variable, name)`, is `*`: any of them (see getObjectAttribute()). A key read like `variable['a']`,
+     * which of the objects only an ArrayAccess has, is `a{}`. The characters of a name that have a meaning in a chain
+     * are escaped (see parseAttribute()). Null for an attribute of something else than a variable, or for a chain of more
+     * than MAX_ATTRIBUTE_DEPTH attributes.
      *
      * @return array{NameExpression, non-empty-list<string>}|null
      */
@@ -397,7 +431,7 @@ final class Context
         do {
             $attribute = $node->getNode('attribute');
             // from the last attribute to the first
-            $name = $attribute instanceof ConstantExpression ? (string) $attribute->getAttribute('value') : self::ANY_ATTRIBUTE;
+            $name = $attribute instanceof ConstantExpression ? self::escapeAttributeName((string) $attribute->getAttribute('value')) : self::ANY_ATTRIBUTE;
             $path[] = $name.match ($node->getAttribute('type')) {
                 'method' => '()',
                 'array' => '{}',
@@ -411,6 +445,51 @@ final class Context
         return \count($path) <= self::MAX_ATTRIBUTE_DEPTH && $node instanceof NameExpression && !$node instanceof AssignNameExpression
             ? [$node, $path]
             : null;
+    }
+
+    /**
+     * The name of an attribute in a chain (see getAttributePath()), where `\`, `.`, `#`, `*` and brackets have a meaning.
+     *
+     * @psalm-pure
+     */
+    private static function escapeAttributeName(string $name): string
+    {
+        return addcslashes($name, '\\.#*()[]{}');
+    }
+
+    /**
+     * The name of the attribute $attribute of a chain (see getAttributePath()), null if it is only known when rendering,
+     * and whether it is a method call, `name()`, or a key read, `name{}`.
+     *
+     * @return array{string|null, bool, bool}
+     *
+     * @psalm-pure
+     */
+    private static function parseAttribute(string $attribute): array
+    {
+        $isMethodCall = str_ends_with($attribute, '()');
+        $isKey = str_ends_with($attribute, '{}');
+        $name = $isMethodCall || $isKey ? substr($attribute, 0, -2) : $attribute;
+
+        return [self::ANY_ATTRIBUTE === $name ? null : stripcslashes($name), $isMethodCall, $isKey];
+    }
+
+    /**
+     * Gives the name of the last attribute of the chain $path of $variable, only known when rendering, the taints of
+     * $sources: the magic methods Twig may call for it take it (see taintAttributeName()).
+     *
+     * @param non-empty-list<string> $path
+     * @param list<DataFlowNode>     $sources
+     */
+    public function addAttributeNameSources(NameExpression $variable, array $path, array $sources): void
+    {
+        foreach ([] === $sources ? [] : $this->getAttributeBases((string) $variable->getAttribute('name')) as $base) {
+            $node = self::getAttributeNameNode($base, implode('.', $path));
+            $this->taint->addNode($node);
+            foreach ($sources as $source) {
+                $this->taint->addPath($source, $node, 'arg');
+            }
+        }
     }
 
     /**
@@ -2167,6 +2246,16 @@ final class Context
             if (null === $key || [] === $given) {
                 $destinations[] = $varargs;
                 $this->linkAttributes($bases, $varargsBase, $paths, true);
+                // and as the values of its keys: those of the positions after the parameters, or the names
+                $varargsKey = \is_int($key) ? (string) ($key - \count($names)) : $key;
+                foreach ($paths as $path) {
+                    [$name, $isMethodCall] = self::parseAttribute($path[0]);
+                    if (1 < \count($path) && !$isMethodCall && (null === $name || null === $varargsKey || $name === $varargsKey)) {
+                        foreach ($bases as $base) {
+                            $this->linkAttribute($base, \array_slice($path, 1), $varargsBase, $path);
+                        }
+                    }
+                }
             }
 
             foreach ($sources as $source) {
@@ -2425,14 +2514,32 @@ final class Context
         foreach ($bases as $base) {
             foreach ($asItems ? ['' => '[]'] : ['' => '', '[]' => '[]'] as $items => $destinationItems) {
                 foreach ($paths as $path) {
-                    $attribute = implode('.', $path);
-                    $source = self::getAttributeNode($base.$items, $attribute);
-                    $destination = self::getAttributeNode($destinationBase.$destinationItems, $attribute);
-                    $this->taint->addNode($source);
-                    $this->taint->addNode($destination);
-                    $this->taint->addPath($source, $destination, 'arg');
+                    $this->linkAttribute($base.$items, $path, $destinationBase.$destinationItems, $path);
                 }
             }
+        }
+    }
+
+    /**
+     * Gives the chain of attributes $destinationPath of the objects of $destinationBase the chain $path of those of
+     * $base. The name of the last attribute, if it is only known when rendering, goes the other way, to the objects.
+     *
+     * @param non-empty-list<string> $path
+     * @param non-empty-list<string> $destinationPath
+     */
+    private function linkAttribute(string $base, array $path, string $destinationBase, array $destinationPath): void
+    {
+        $attribute = implode('.', $path);
+        $destinationAttribute = implode('.', $destinationPath);
+        $links = [[self::getAttributeNode($base, $attribute), self::getAttributeNode($destinationBase, $destinationAttribute)]];
+        if (null === self::parseAttribute($path[\count($path) - 1])[0]) {
+            $links[] = [self::getAttributeNameNode($destinationBase, $destinationAttribute), self::getAttributeNameNode($base, $attribute)];
+        }
+
+        foreach ($links as [$source, $destination]) {
+            $this->taint->addNode($source);
+            $this->taint->addNode($destination);
+            $this->taint->addPath($source, $destination, 'arg');
         }
     }
 
@@ -2544,64 +2651,60 @@ final class Context
         }
 
         $base = self::getAttributeBase($templateName, $variableName);
-        // the types the type variables of what Psalm infers stand for
-        $resolve = static fn (Union $type): Union => TypeVariableTracker::resolveTypeVariables($type, $codebase);
-        $type = $resolve($type);
-        $objects = [
+        $types = [
             $base => [$type],
-            $base.'[]' => array_map($resolve, self::getItemTypes($codebase, $type)),
+            $base.'[]' => self::getItemTypes($codebase, $type),
         ];
 
-        foreach ($objects as $objectsBase => $types) {
+        foreach ($types as $objectsBase => $baseTypes) {
             foreach ($attributes as $path) {
-                foreach (self::getTypesAttribute($codebase, $graph, $types, $path) as $source) {
-                    $destination = self::getAttributeNode($objectsBase, implode('.', $path));
-                    $graph->addNode($destination);
-                    $graph->addPath($source, $destination, 'arg');
+                $attribute = $path[\count($path) - 1];
+                $objects = self::getChainObjects($codebase, $graph, $baseTypes, \array_slice($path, 0, -1));
+                foreach ($objects as $object) {
+                    $source = self::getObjectAttribute($codebase, $graph, $object, $attribute);
+                    if (null !== $source) {
+                        $destination = self::getAttributeNode($objectsBase, implode('.', $path));
+                        $graph->addNode($destination);
+                        $graph->addPath($source, $destination, 'arg');
+                    }
                 }
+                self::taintAttributeName($codebase, $graph, $objects, $path, $objectsBase);
             }
         }
     }
 
     /**
-     * The nodes of what Twig gives for the chain of attributes $path (see getAttributePath()) from the values of $types,
-     * declared by the class of $storage: from an object, what it gives from an object of its class (see
-     * getObjectAttribute()), and from an array, what it gives for the rest of the chain from the value of the key the
-     * chain starts with. The value of the last key itself is fetched from the array (see PrintNodeAnalyzer).
+     * The objects (see getObjects()) the chain of attributes $path (see getAttributePath()) gives from the values of
+     * $types, the types of the attributes of $receiver if it is given: from an object, those its attribute is declared
+     * to give (see getAttributeTypes()), as for a PHP fetch on what a property or a call gives, and from an array those
+     * of the value of the key (see getKeyTypes()). In a chain, `name[]` stands for the items of what `name` gives, which
+     * a loop over it gives (see getTemplateReads()).
      *
-     * @param list<Union>            $types
-     * @param non-empty-list<string> $path
+     * @param list<Union>  $types
+     * @param list<string> $path
      *
-     * @return list<DataFlowNode>
+     * @return list<TNamedObject|null>
      */
-    private static function getTypesAttribute(Codebase $codebase, TaintFlowGraph $graph, array $types, array $path, ?ClassLikeStorage $storage = null): array
+    private static function getChainObjects(Codebase $codebase, TaintFlowGraph $graph, array $types, array $path, ?TNamedObject $receiver = null): array
     {
-        $sources = [];
-        $classes = self::uniqueClasses(self::getTypesClasses($codebase, $types, $storage));
-        foreach (self::MAX_CALLED_METHODS < \count($classes) ? [] : $classes as $class) {
-            $source = self::getObjectAttribute($codebase, $graph, $class, $path);
-            if (null !== $source) {
-                $sources[$source->id] = $source;
-            }
+        $objects = self::getObjects($codebase, $types, $receiver);
+        $attribute = array_shift($path);
+        if (null === $attribute) {
+            return $objects;
         }
 
-        $rest = \array_slice($path, 1);
-        if ([] !== $rest) {
-            $values = [];
-            foreach ($types as $type) {
-                $values = [...$values, ...self::getKeyTypes($codebase, $type, $path[0])];
-            }
-
-            foreach ([] === $values ? [] : self::getTypesAttribute($codebase, $graph, $values, $rest, $storage) as $source) {
-                $sources[$source->id] = $source;
-            }
+        $attributeObjects = [];
+        foreach ($objects as $object) {
+            $attributeObjects = [...$attributeObjects, ...null === $object ? [null] : self::getChainObjects($codebase, $graph, self::getAttributeTypes($codebase, $graph, $object, $attribute), $path, $object)];
         }
 
-        return array_values($sources);
+        $values = array_merge([], ...array_map(static fn (Union $type): array => self::getKeyTypes($codebase, $type, $attribute), $types));
+
+        return self::uniqueObjects([...$attributeObjects, ...[] === $values ? [] : self::getChainObjects($codebase, $graph, $values, $path, $receiver)]);
     }
 
     /**
-     * The types of the values the arrays of $type have for the attribute $attribute, `name` or `name{}` (see
+     * The types of the values the arrays of $type have for the attribute $attribute of a chain, `name` or `name{}` (see
      * getAttributePath()), or of their items for `name[]` and `name{}[]` (see getItemTypes()).
      *
      * @return list<Union>
@@ -2610,48 +2713,23 @@ final class Context
     {
         $isItem = str_ends_with($attribute, '[]');
         [$name, $isMethodCall] = self::parseAttribute($isItem ? substr($attribute, 0, -2) : $attribute);
-        if ($isMethodCall) {
-            return [];
-        }
 
         $values = [];
-        foreach ($type->getAtomicTypes() as $atomic) {
-            if ($atomic instanceof TTemplateParam) {
-                $values = [...$values, ...self::getKeyTypes($codebase, $atomic->as, $attribute)];
-                continue;
-            }
-
+        foreach ($isMethodCall ? [] : self::getAtomics($codebase, $type) as $atomic) {
             $value = match (true) {
-                $atomic instanceof TKeyedArray => self::ANY_ATTRIBUTE === $name
+                $atomic instanceof TKeyedArray => null === $name
                     ? $atomic->getGenericValueType()
                     : $atomic->properties[$name] ?? $atomic->fallback_params[1] ?? null,
                 $atomic instanceof TArray => $atomic->type_params[1],
                 $atomic instanceof TClassStringMap => $atomic->value_param,
                 default => null,
             };
-
             if (null !== $value) {
                 $values = [...$values, ...$isItem ? self::getItemTypes($codebase, $value) : [$value]];
             }
         }
 
         return $values;
-    }
-
-    /**
-     * The name of the attribute $attribute, and whether it is a method call, `name()`, or a key read, `name{}` (see
-     * getAttributePath()).
-     *
-     * @return array{string, bool, bool}
-     *
-     * @psalm-pure
-     */
-    private static function parseAttribute(string $attribute): array
-    {
-        $isMethodCall = str_ends_with($attribute, '()');
-        $isKey = str_ends_with($attribute, '{}');
-
-        return [$isMethodCall || $isKey ? substr($attribute, 0, -2) : $attribute, $isMethodCall, $isKey];
     }
 
     /**
@@ -2666,7 +2744,7 @@ final class Context
         }
 
         $variables = self::getTemplateReads(TemplateFileAnalyzer::getEnvironment($codebase), $templateName)['variables'];
-        foreach ($context->getAtomicTypes() as $atomic) {
+        foreach (self::getAtomics($codebase, $context) as $atomic) {
             $keyed = [];
             $others = null;
             if ($atomic instanceof TKeyedArray) {
@@ -2690,6 +2768,73 @@ final class Context
                 if (!isset($keyed[$variableName])) {
                     self::taintTemplateVariableAttributes($codebase, $templateName, $variableName, $others);
                 }
+            }
+        }
+    }
+
+    /**
+     * Gives the magic methods Twig may call for the last attribute of the chain $path, if its name is only known when
+     * rendering, of $objects, what the rest of the chain gives (see getChainObjects()) from what $base (see
+     * getAttributeBase()) holds, that name, and gives the attribute what they return of it.
+     *
+     * @param list<TNamedObject|null> $objects
+     * @param non-empty-list<string>  $path
+     */
+    private static function taintAttributeName(Codebase $codebase, TaintFlowGraph $graph, array $objects, array $path, string $base): void
+    {
+        $attribute = $path[\count($path) - 1];
+        if ([] === $objects || null !== self::parseAttribute($attribute)[0]) {
+            return;
+        }
+
+        $chain = implode('.', $path);
+        $name = self::getAttributeNameNode($base, $chain);
+        $graph->addNode($name);
+        foreach ($objects as $object) {
+            if (null === $object) {
+                // the magic methods of any class, linked to a name of their own once
+                self::getAnyObjectAttribute($codebase, $graph, $attribute);
+                $graph->addPath($name, self::getAttributeNameNode(self::ANY_OBJECT, $attribute), 'arg');
+                continue;
+            }
+
+            $storage = $codebase->classlike_storage_provider->get($object->value);
+            $methods = [];
+            foreach (self::getMagicMethods($codebase, $storage, $attribute) as [$methodName, , $method]) {
+                $methods[FunctionLikeAnalyzer::getCasedBodyMethodId($codebase, new MethodIdentifier($storage->name, $methodName))] = $method;
+                foreach (self::getOverrides($storage, $methodName) as $override => $overrideMethod) {
+                    $methods[$override] = $overrideMethod;
+                }
+            }
+            self::callWithAttributeName($codebase, $graph, $name, $methods, self::getAttributeNode($base, $chain));
+        }
+    }
+
+    /**
+     * Gives the magic methods $methods, by method id, the name of an attribute, $name, and $destination what they
+     * return of it. A method whose calls Psalm specializes (see getCallSpecialization()) only returns it to
+     * $destination.
+     *
+     * @param array<string, MethodStorage> $methods
+     */
+    private static function callWithAttributeName(Codebase $codebase, TaintFlowGraph $graph, DataFlowNode $name, array $methods, DataFlowNode $destination): void
+    {
+        $graph->addNode($destination);
+        foreach ($methods as $methodId => $method) {
+            // the call is in no file: its name only has to be its own
+            $specialization = self::getCallSpecialization($codebase, $graph, $method, new CodeLocation\Raw('', '', $destination->id, 0, 0));
+            $parameter = DataFlowNode::getForMethodArgument($methodId, 0, $method, $specialization);
+            $graph->addNode($parameter);
+            if (0 !== ($method->params[0]->sinks ?? 0)) {
+                $graph->addSink($parameter);
+            }
+            $graph->addPath($name, $parameter, 'arg');
+
+            $return = DataFlowNode::getForMethodReturn($methodId, $method, $specialization);
+            $graph->addNode($return);
+            $graph->addPath($return, $destination, 'arg');
+            if (isset($method->return_source_params[0])) {
+                $graph->addPath($name, $destination, $method->return_source_params[0], $method->added_taints, $method->removed_taints);
             }
         }
     }
@@ -2719,59 +2864,57 @@ final class Context
     }
 
     /**
-     * The node of what Twig gives for the chain of attributes $path (see getAttributePath()) from an object of $class.
+     * The node of the name of the last attribute of the chain $attribute of the objects of $base (see
+     * getAttributeNode()), if it is only known when rendering.
      *
-     * For an attribute (`name`, or `name()` for a method call), see Twig's CoreExtension::getAttribute(): a public
+     * @psalm-pure
+     */
+    private static function getAttributeNameNode(string $base, string $attribute): DataFlowNode
+    {
+        return DataFlowNode::getForPropertyFetch($base.'.'.$attribute.' name');
+    }
+
+    /**
+     * The node of what Twig gives for the attribute $attribute of a chain (see getAttributePath()) of $object (see
+     * getObjects()).
+     *
+     * For `name`, or `name()` for a method call, see Twig's CoreExtension::getAttribute(): a public
      * property `name`, or else what its public method `name`, or else `getName`, `isName` and `hasName`, return, as
      * for a PHP call (see getMethodReturns()), or else what its `__call` returns. A magic property may be missing, so
      * the methods are also called for it. But for a method call, also what its `offsetGet` returns, if it is an
      * ArrayAccess, and what its `__get` returns, unless it has a public property `name` (see getMagicMethods()). Also
-     * what the providers give (see addAttributeProvider()).
+     * what the providers give (see addAttributeProvider()). For a key read, `name{}`, only what `offsetGet` returns.
      *
-     * For a key read, `name{}`, what the `offsetGet` of an ArrayAccess returns.
-     *
-     * For a chain, `name.next`, what Twig gives for `next` from the values of the types `name` is declared to give (see
-     * getAttributeTypes()), as for a PHP fetch on what a property or a call gives. In a chain, `name[]` stands
-     * for the items of what `name` gives, which a loop over it gives (see getTemplateReads()). An attribute of an
-     * unknown type can give an object of any class.
-     *
-     * For an object whose class the analysis can't tell, ANY_CLASS or a class it doesn't know, what Twig gives for the
-     * last attribute of the chain from an object of any class (see getAnyObjectAttribute()).
+     * For an object whose class the analysis can't tell, null, what Twig gives for the attribute of an object of any class
+     * (see getAnyObjectAttribute()).
      *
      * Null if Twig gives none of them. The property of a class specialized by instance gives none: what an object of it
      * holds is in the object, which the variable holds.
-     *
-     * @param non-empty-list<string> $path
      */
-    private static function getObjectAttribute(Codebase $codebase, TaintFlowGraph $graph, string $class, array $path): ?DataFlowNode
+    private static function getObjectAttribute(Codebase $codebase, TaintFlowGraph $graph, ?TNamedObject $object, string $attribute): ?DataFlowNode
     {
-        $attribute = implode('.', $path);
-        $key = strtolower($class).' '.$attribute;
+        if (null === $object) {
+            return self::getAnyObjectAttribute($codebase, $graph, $attribute);
+        }
+
+        $storage = $codebase->classlike_storage_provider->get($object->value);
+        $key = $storage->name.' '.$attribute;
         if (\array_key_exists($key, self::$objectAttributes)) {
             return self::$objectAttributes[$key];
         }
 
-        if (self::ANY_CLASS === $class || !$codebase->classlike_storage_provider->has($class)) {
-            return self::$objectAttributes[$key] = self::getAnyObjectAttribute($codebase, $graph, $path[\count($path) - 1]);
-        }
-
-        $storage = $codebase->classlike_storage_provider->get($class);
         $sources = [];
         $isProperty = false;
-        $rest = \array_slice($path, 1);
-        if ([] !== $rest) {
-            $sources = self::getTypesAttribute($codebase, $graph, self::getAttributeTypes($codebase, $graph, $storage, $path[0]), $rest, $storage);
-        } elseif (self::ANY_ATTRIBUTE === $attribute || self::ANY_ATTRIBUTE.'()' === $attribute) {
+        [$name, $isMethodCall, $isKey] = self::parseAttribute($attribute);
+        if (null === $name && !$isKey) {
             // any of its public properties and methods
             foreach (self::getPublicAttributes($codebase, $storage) as $publicAttribute) {
-                $source = self::getObjectAttribute($codebase, $graph, $storage->name, [$publicAttribute]);
+                $source = self::getObjectAttribute($codebase, $graph, $object, $publicAttribute);
                 if (null !== $source) {
                     $sources[] = $source;
                 }
             }
-        } elseif (!str_ends_with($attribute, '{}')) {
-            [$name, $isMethodCall] = self::parseAttribute($attribute);
-
+        } elseif (null !== $name && !$isKey) {
             $isProperty = !$isMethodCall && null !== self::getPublicProperty($codebase, $storage, $name);
             if (!$isMethodCall && !$storage->specialize_instance && ($isProperty || isset($storage->pseudo_property_get_types['$'.$name]))) {
                 // the node of the property a PHP fetch on an object of the class reads
@@ -2785,7 +2928,7 @@ final class Context
             }
         }
 
-        foreach ([] === $rest ? self::getMagicMethods($codebase, $storage, $attribute) : [] as [$methodName, $declaringMethodId, $method]) {
+        foreach (self::getMagicMethods($codebase, $storage, $attribute) as [$methodName, $declaringMethodId, $method]) {
             $sources = [
                 ...$sources,
                 ...self::getMethodReturns($codebase, $graph, $storage, $methodName, $declaringMethodId, $method),
@@ -2793,7 +2936,7 @@ final class Context
             ];
         }
 
-        foreach ([] === $rest ? self::getProvidedAttributes($codebase, $graph, $storage, $attribute) : [] as [$source]) {
+        foreach (self::getProvidedAttributes($codebase, $graph, $storage, $attribute) as [$source]) {
             $graph->addNode($source);
             $sources[] = $source;
         }
@@ -2827,44 +2970,59 @@ final class Context
         }
 
         [$name, $isMethodCall, $isKey] = self::parseAttribute($attribute);
-        $isAny = self::ANY_ATTRIBUTE === $name;
 
         $sources = [];
-        foreach ($isMethodCall || $isKey ? [] : ($isAny ? self::getPropertyClasses($codebase) : [$name => self::getPropertyClasses($codebase)[$name] ?? []]) as $propertyName => $classes) {
+        $properties = $isMethodCall || $isKey ? [] : self::getPropertyClasses($codebase);
+        foreach (null === $name ? $properties : [$name => $properties[$name] ?? []] as $propertyName => $classes) {
             foreach ($classes as $class) {
                 $sources[] = DataFlowNode::getForPropertyFetch($class.'::$'.$propertyName);
             }
         }
 
         $methodsByName = self::getMethodsByName($codebase);
-        if ($isKey) {
-            $methodNames = ['offsetget'];
-        } elseif ($isAny) {
-            $methodNames = array_keys($methodsByName);
-        } else {
-            $name = strtolower($name);
-            $methodNames = [$name, 'get'.$name, 'is'.$name, 'has'.$name, '__call', ...$isMethodCall ? [] : ['offsetget', '__get']];
+        $magicNames = $isKey ? ['offsetget'] : ($isMethodCall ? ['__call'] : ['offsetget', '__get', '__call']);
+        $methodNames = $magicNames;
+        if (!$isKey) {
+            $lowercaseName = strtolower($name ?? '');
+            $methodNames = [...$magicNames, ...null === $name
+                ? array_diff(array_keys($methodsByName), ['offsetget', '__get', '__call'])
+                : array_diff([$lowercaseName, 'get'.$lowercaseName, 'is'.$lowercaseName, 'has'.$lowercaseName], $magicNames)];
         }
 
-        foreach (array_unique($methodNames) as $methodName) {
-            foreach ($methodsByName[$methodName] ?? [] as [$methodId, $method]) {
+        $magicMethods = [];
+        foreach ($methodNames as $methodName) {
+            $isMagic = \in_array($methodName, $magicNames, true);
+            foreach ($methodsByName[$methodName] ?? [] as [$methodId, $method, $class]) {
+                if ($isMagic && !self::isMagicMethodCalled($codebase->classlike_storage_provider->get($class), $methodName)) {
+                    continue;
+                }
+
                 $sources[] = DataFlowNode::getForMethodReturn($methodId, $method, self::getCallSpecialization($codebase, $graph, $method, $method->location));
+                if ($isMagic) {
+                    $magicMethods[$methodId] = $method;
+                }
             }
         }
 
         foreach (self::getMagicReaders($codebase) as [$storage, $methodName, $method]) {
-            if ($isKey ? 'offsetget' === $methodName : (!$isMethodCall || '__call' === $methodName)) {
+            if (\in_array($methodName, $magicNames, true)) {
                 $sources = [...$sources, ...self::getMagicReads($codebase, $graph, $storage, $methodName, $method, $attribute)];
             }
         }
 
         $sources = [...$sources, ...array_column(self::getProvidedAttributes($codebase, $graph, null, $attribute), 0)];
 
-        $node = DataFlowNode::getForPropertyFetch(self::ANY_CLASS.'.'.$attribute);
+        $node = DataFlowNode::getForPropertyFetch(self::ANY_OBJECT.'.'.$attribute);
         $graph->addNode($node);
         foreach ($sources as $source) {
             $graph->addNode($source);
             $graph->addPath($source, $node, 'arg');
+        }
+
+        if (null === $name) {
+            $nameNode = self::getAttributeNameNode(self::ANY_OBJECT, $attribute);
+            $graph->addNode($nameNode);
+            self::callWithAttributeName($codebase, $graph, $nameNode, $magicMethods, $node);
         }
 
         return self::$anyObjectAttributes[$attribute] = $node;
@@ -2887,7 +3045,7 @@ final class Context
             foreach ($storage->is_trait ? [] : ['offsetget', '__get', '__call'] as $methodName) {
                 $declaringMethodId = $storage->declaring_method_ids[$methodName] ?? null;
                 $method = null === $declaringMethodId ? null : $codebase->methods->getStorage($declaringMethodId);
-                if (null !== $method && ([] !== $method->taint_property_reads || [] !== $method->taint_store_reads)) {
+                if (null !== $method && ([] !== $method->taint_property_reads || [] !== $method->taint_store_reads) && self::isMagicMethodCalled($storage, $methodName)) {
                     self::$magicReaders[] = [$storage, $methodName, $method];
                 }
             }
@@ -2936,7 +3094,7 @@ final class Context
     /**
      * The attributes Twig may give for an attribute of an object of the class of $storage whose name is only known
      * when rendering (see getObjectAttribute()): `name` for each public property and magic property, `name()` for
-     * each public method.
+     * each public method (see getAttributePath()).
      *
      * @return list<string>
      */
@@ -2945,12 +3103,12 @@ final class Context
         $attributes = [];
         foreach ($storage->declaring_property_ids as $name => $_) {
             if (null !== self::getPublicProperty($codebase, $storage, $name)) {
-                $attributes[] = $name;
+                $attributes[] = self::escapeAttributeName($name);
             }
         }
 
         foreach ($storage->pseudo_property_get_types as $name => $_) {
-            $attributes[] = ltrim($name, '$');
+            $attributes[] = self::escapeAttributeName(ltrim($name, '$'));
         }
 
         foreach ($storage->declaring_method_ids as $methodName => $declaringMethodId) {
@@ -2985,19 +3143,18 @@ final class Context
      */
     private static function getAttributeMethods(Codebase $codebase, ClassLikeStorage $storage, string $name): array
     {
-        $methodName = strtolower($name);
-        $methodNames = isset($storage->declaring_method_ids[$methodName]) ? [$methodName] : ['get'.$methodName, 'is'.$methodName, 'has'.$methodName];
-
+        $name = strtolower($name);
         $methods = [];
-        foreach ($methodNames as $methodName) {
+        foreach ([$name, 'get'.$name, 'is'.$name, 'has'.$name] as $methodName) {
             $declaringMethodId = $storage->declaring_method_ids[$methodName] ?? null;
-            if (null === $declaringMethodId) {
+            $method = null === $declaringMethodId ? null : $codebase->methods->getStorage($declaringMethodId);
+            if (null === $declaringMethodId || null === $method || ClassLikeAnalyzer::VISIBILITY_PUBLIC !== $method->visibility) {
                 continue;
             }
 
-            $method = $codebase->methods->getStorage($declaringMethodId);
-            if (ClassLikeAnalyzer::VISIBILITY_PUBLIC === $method->visibility) {
-                $methods[] = [$methodName, $declaringMethodId, $method];
+            $methods[] = [$methodName, $declaringMethodId, $method];
+            if ($name === $methodName) {
+                break;
             }
         }
 
@@ -3005,31 +3162,30 @@ final class Context
     }
 
     /**
-     * The magic methods Twig may call for the attribute $attribute (`name`, `name()` for a method call, or `name{}` for a
-     * key read, which only calls `offsetGet`) of an object of the class of $storage: but for a method call, `offsetGet`, which Twig calls first for an ArrayAccess having
-     * the key, and `__get`, unless it has a public property of the name, and `__call`, if it has no such property and
-     * no method Twig calls for the attribute (see getAttributeMethods()). With their lowercase name and the id of the
-     * method declaring them.
+     * The magic methods Twig may call for the attribute $attribute of a chain (see getAttributePath()) of an object of
+     * the class of $storage: but for a method call, `offsetGet`, which Twig calls first for an ArrayAccess having the
+     * key, and, but for a key read too, `__get`, unless it has a public property of the name, and `__call`, if it has no
+     * such property and no method Twig calls for the attribute (see getAttributeMethods()). Twig only calls `__get` if
+     * `__isset` says there is the property, so not for a class without it whose descendants don't have it either. With
+     * their lowercase name and the id of the method declaring them.
      *
      * @return list<array{lowercase-string, MethodIdentifier, MethodStorage}>
-     *
-     * @psalm-capabilities read-props
      */
     private static function getMagicMethods(Codebase $codebase, ClassLikeStorage $storage, string $attribute): array
     {
         [$name, $isMethodCall, $isKey] = self::parseAttribute($attribute);
-        $isProperty = !$isMethodCall && null !== self::getPublicProperty($codebase, $storage, $name);
+        $isProperty = null !== $name && !$isMethodCall && !$isKey && null !== self::getPublicProperty($codebase, $storage, $name);
 
         $methodNames = [];
-        if (!$isMethodCall && isset($storage->class_implements['arrayaccess'])) {
+        if (!$isMethodCall && self::isMagicMethodCalled($storage, 'offsetget')) {
             $methodNames[] = 'offsetget';
         }
 
-        if (!$isMethodCall && !$isKey && !$isProperty) {
+        if (!$isMethodCall && !$isKey && !$isProperty && isset($storage->declaring_method_ids['__get']) && self::isMagicMethodCalled($storage, '__get')) {
             $methodNames[] = '__get';
         }
 
-        if (!$isKey && !$isProperty && [] === self::getAttributeMethods($codebase, $storage, $name)) {
+        if (!$isKey && !$isProperty && (null === $name || [] === self::getAttributeMethods($codebase, $storage, $name))) {
             $methodNames[] = '__call';
         }
 
@@ -3045,6 +3201,35 @@ final class Context
     }
 
     /**
+     * Whether the objects of the class or of the interface of $storage are ArrayAccess ones.
+     *
+     * @psalm-mutation-free
+     */
+    private static function isArrayAccess(ClassLikeStorage $storage): bool
+    {
+        return 'arrayaccess' === strtolower($storage->name) || isset($storage->class_implements['arrayaccess']) || isset($storage->parent_interfaces['arrayaccess']);
+    }
+
+    /**
+     * Whether Twig calls the magic method $methodName of an object of the class of $storage, which has it: `offsetGet`
+     * only of an ArrayAccess, and `__get` only if the class, or one extending it, has a method `__isset`.
+     */
+    private static function isMagicMethodCalled(ClassLikeStorage $storage, string $methodName): bool
+    {
+        if ('__get' !== $methodName) {
+            return 'offsetget' !== $methodName || self::isArrayAccess($storage);
+        }
+
+        foreach ([$storage, ...self::getDescendants($storage->name)] as $class) {
+            if (isset($class->declaring_method_ids['__isset'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The nodes of what $method, the magic method $methodName of the class of $storage, gives for the attribute
      * $attribute, its first argument, by its `@psalm-flow` annotations, as Psalm does for a PHP call: what it reads of
      * the properties of its object (`$this->$name -> return`) and of keyed stores (`Store::$data[$name] -> return`).
@@ -3054,13 +3239,12 @@ final class Context
     private static function getMagicReads(Codebase $codebase, TaintFlowGraph $graph, ClassLikeStorage $storage, string $methodName, MethodStorage $method, string $attribute): array
     {
         [$name] = self::parseAttribute($attribute);
-        $isAny = self::ANY_ATTRIBUTE === $name;
-        $label = $storage->name.'::'.$methodName.'('.$name.')';
+        $label = $storage->name.'::'.$methodName.'('.($name ?? self::ANY_ATTRIBUTE).')';
         $reads = [];
         foreach ($method->taint_property_reads as $read) {
             $property = DataFlowNode::getForPropertyFetch($label.' property');
             // a property whose name the analysis can't tell can be any of them
-            $names = !$isAny && 0 === $read['name'] ? [$name] : [$name, ...array_keys($storage->declaring_property_ids), ...array_map(
+            $names = null !== $name && 0 === $read['name'] ? [$name] : [$name ?? self::ANY_ATTRIBUTE, ...array_keys($storage->declaring_property_ids), ...array_map(
                 static fn (string $pseudoProperty): string => ltrim($pseudoProperty, '$'),
                 array_keys($storage->pseudo_property_get_types),
             )];
@@ -3077,7 +3261,7 @@ final class Context
         foreach ($method->taint_store_reads as $read) {
             $node = DataFlowNode::getForPropertyFetch($label.' store '.$read['store'].' '.$read['path_type']);
             $graph->addNode($node);
-            TaintStore::addRead($graph, $read['store'], [!$isAny && 0 === $read['key'] ? [true, $name] : [false, '']], $node, $read['path_type']);
+            TaintStore::addRead($graph, $read['store'], [null !== $name && 0 === $read['key'] ? [true, $name] : [false, '']], $node, $read['path_type']);
             $reads[$node->id] = $node;
         }
 
@@ -3098,68 +3282,65 @@ final class Context
     }
 
     /**
-     * What the providers give for the attribute $attribute of an object of the class of $storage, or of any class if
-     * it is null (see AttributeProviderInterface).
+     * What the providers give for the attribute $attribute of a chain (see getAttributePath()) of an object of the class
+     * of $storage, or of any class if it is null (see AttributeProviderInterface). An ArrayAccess gives for a key what
+     * they give for the attribute of its name.
      *
      * @return list<array{DataFlowNode, Union|null}>
      */
     private static function getProvidedAttributes(Codebase $codebase, TaintFlowGraph $graph, ?ClassLikeStorage $storage, string $attribute): array
     {
-        if (str_ends_with($attribute, '{}')) {
-            // an ArrayAccess gives its attribute for the key
-            if (null !== $storage && !isset($storage->class_implements['arrayaccess'])) {
-                return [];
-            }
-
-            [$attribute] = self::parseAttribute($attribute);
+        [$name, $isMethodCall, $isKey] = self::parseAttribute($attribute);
+        if ($isKey && null !== $storage && !self::isArrayAccess($storage)) {
+            return [];
         }
 
         $sources = [];
         foreach (self::$attributeProviders as $provider => $_) {
-            $sources = [...$sources, ...$provider::getAttributeSources($codebase, $graph, $storage, $attribute)];
+            $sources = [...$sources, ...$provider::getAttributeSources($codebase, $graph, $storage, ($name ?? self::ANY_ATTRIBUTE).($isMethodCall ? '()' : ''))];
         }
 
         return $sources;
     }
 
     /**
-     * The types of what Twig gives for the attribute $attribute (see getAttributePath()) of an object of the class of
-     * $storage (see getObjectAttribute()): the declared type of the public property, or else of the magic property and
-     * the declared return types of the methods, the declared return types of the magic methods and the types the
-     * providers give. Anything, if it isn't declared. For `name[]`, the types of the items of these types (see
-     * getItemTypes()).
+     * The types of what Twig gives for the attribute $attribute of a chain (see getAttributePath()) of $object (see
+     * getObjectAttribute()): the declared type of the public property, or else of the magic property and the declared
+     * return types of the methods, the declared return types of the magic methods and the types the providers give, with
+     * the type arguments of $object. Anything, if it isn't declared. For `name[]`, the types of the items of these types
+     * (see getItemTypes()).
      *
      * @return list<Union>
      */
-    private static function getAttributeTypes(Codebase $codebase, TaintFlowGraph $graph, ClassLikeStorage $storage, string $attribute): array
+    private static function getAttributeTypes(Codebase $codebase, TaintFlowGraph $graph, TNamedObject $object, string $attribute): array
     {
-        $key = strtolower($storage->name).' '.$attribute;
+        $key = strtolower($object->getId()).' '.$attribute;
         if (isset(self::$attributeTypes[$key])) {
             return self::$attributeTypes[$key];
         }
 
+        $storage = $codebase->classlike_storage_provider->get($object->value);
         $isItem = str_ends_with($attribute, '[]');
         $attribute = $isItem ? substr($attribute, 0, -2) : $attribute;
         [$name, $isMethodCall, $isKey] = self::parseAttribute($attribute);
 
+        $attributeTypes = [];
         $types = [];
-        if (self::ANY_ATTRIBUTE === $name && !$isKey) {
+        $property = null === $name || $isMethodCall || $isKey ? null : self::getPublicProperty($codebase, $storage, $name);
+        if (null !== $property) {
+            $types[] = $property->type;
+        } elseif (null === $name && !$isKey) {
             // those of any of its public properties and methods
             foreach (self::getPublicAttributes($codebase, $storage) as $publicAttribute) {
-                $types = [...$types, ...self::getAttributeTypes($codebase, $graph, $storage, $publicAttribute)];
+                $attributeTypes = [...$attributeTypes, ...self::getAttributeTypes($codebase, $graph, $object, $publicAttribute.($isItem ? '[]' : ''))];
             }
-        } elseif (!$isKey) {
-            $property = $isMethodCall ? null : self::getPublicProperty($codebase, $storage, $name);
-            if (null !== $property) {
-                $types[] = $property->type;
-            } else {
-                if (!$isMethodCall && isset($storage->pseudo_property_get_types['$'.$name])) {
-                    $types[] = $storage->pseudo_property_get_types['$'.$name];
-                }
+        } elseif (null !== $name && !$isKey) {
+            if (!$isMethodCall && isset($storage->pseudo_property_get_types['$'.$name])) {
+                $types[] = $storage->pseudo_property_get_types['$'.$name];
+            }
 
-                foreach (self::getAttributeMethods($codebase, $storage, $name) as [, , $method]) {
-                    $types[] = $method->return_type;
-                }
+            foreach (self::getAttributeMethods($codebase, $storage, $name) as [, , $method]) {
+                $types[] = $method->return_type;
             }
         }
 
@@ -3168,44 +3349,72 @@ final class Context
         }
 
         $types = [...$types, ...array_column(self::getProvidedAttributes($codebase, $graph, $storage, $attribute), 1)];
-        $attributeTypes = [];
         foreach ($types as $type) {
-            $type ??= Type::getMixed();
-            $attributeTypes = [...$attributeTypes, ...$isItem ? self::getItemTypes($codebase, $type) : [$type]];
+            foreach (null === $type ? [Type::getMixed()] : self::replaceTypeParameters($codebase, $type, $object, $storage) as $attributeType) {
+                $attributeTypes = [...$attributeTypes, ...$isItem ? self::getItemTypes($codebase, $attributeType) : [$attributeType]];
+            }
         }
 
         return self::$attributeTypes[$key] = $attributeTypes;
     }
 
     /**
-     * The classes of the objects of $types, declared by the class of $storage.
+     * The types $type, declared by the class of $storage or by one it extends, stands for with the type arguments
+     * $object, of the class, gives the type parameters of these classes: one for each of its atomic types and of those of
+     * the branches of its conditional types, as a type only holds one array.
      *
-     * @param list<Union> $types
-     *
-     * @return list<string>
+     * @return list<Union>
      */
-    private static function getTypesClasses(Codebase $codebase, array $types, ?ClassLikeStorage $storage = null): array
+    private static function replaceTypeParameters(Codebase $codebase, Union $type, TNamedObject $object, ClassLikeStorage $storage): array
     {
-        $classes = [];
-        foreach ($types as $type) {
-            $classes = [...$classes, ...self::getObjectClasses($codebase, $type, $storage)];
+        $arguments = [];
+        foreach ($object instanceof TGenericObject ? array_keys($storage->template_types ?? []) : [] as $offset => $name) {
+            if (isset($object->type_params[$offset])) {
+                $arguments[$name][$storage->name] = $object->type_params[$offset];
+            }
         }
 
-        return $classes;
+        foreach ($storage->template_extended_params ?? [] as $class => $parameters) {
+            foreach ($parameters as $name => $argument) {
+                $arguments[$name][$class] = $argument;
+            }
+        }
+
+        $types = [];
+        foreach (self::getAtomics($codebase, $type, false) as $atomic) {
+            $atomicType = new Union([$atomic]);
+            // an argument can be a type parameter of the class extending the one it is given to
+            foreach ([] === $arguments ? [] : [$storage->name, ...array_keys($storage->template_extended_params ?? [])] as $_) {
+                $replaced = TemplateInferredTypeReplacer::replace($atomicType, new TemplateResult([], $arguments), $codebase);
+                if ($replaced->getId() === $atomicType->getId()) {
+                    break;
+                }
+                $atomicType = $replaced;
+            }
+            $types[] = $atomicType;
+        }
+
+        return $types;
     }
 
     /**
-     * The classes $classes, once each: only ANY_CLASS, which stands for all the others, if it is one of them.
+     * The atomic types of $type, with those of the branches of its conditional types and, if $withBounds, of the bounds
+     * of its template parameters instead of them, and the types the type variables of what Psalm infers stand for.
      *
-     * @param list<string> $classes
-     *
-     * @return list<string>
-     *
-     * @psalm-pure
+     * @return non-empty-list<Type\Atomic>
      */
-    private static function uniqueClasses(array $classes): array
+    private static function getAtomics(Codebase $codebase, Union $type, bool $withBounds = true): array
     {
-        return \in_array(self::ANY_CLASS, $classes, true) ? [self::ANY_CLASS] : array_values(array_unique($classes));
+        $atomics = [];
+        foreach (TypeVariableTracker::resolveTypeVariables($type, $codebase)->getAtomicTypes() as $atomic) {
+            $atomics = [...$atomics, ...match (true) {
+                $atomic instanceof TConditional => [...self::getAtomics($codebase, $atomic->if_type, $withBounds), ...self::getAtomics($codebase, $atomic->else_type, $withBounds)],
+                $withBounds && $atomic instanceof TTemplateParam => self::getAtomics($codebase, $atomic->as),
+                default => [$atomic],
+            }];
+        }
+
+        return $atomics;
     }
 
     /**
@@ -3218,13 +3427,11 @@ final class Context
     private static function getItemTypes(Codebase $codebase, Union $type): array
     {
         $items = [];
-        foreach ($type->getAtomicTypes() as $atomic) {
+        foreach (self::getAtomics($codebase, $type) as $atomic) {
             if ($atomic instanceof TArray || $atomic instanceof TIterable) {
                 $items[] = $atomic->type_params[1];
             } elseif ($atomic instanceof TKeyedArray) {
                 $items[] = $atomic->getGenericValueType();
-            } elseif ($atomic instanceof TTemplateParam) {
-                $items = [...$items, ...self::getItemTypes($codebase, $atomic->as)];
             } elseif ($atomic instanceof TNamedObject && $codebase->classOrInterfaceExists($atomic->value)) {
                 if ('traversable' === strtolower($atomic->value) || $codebase->classExtendsOrImplements($atomic->value, \Traversable::class) || $codebase->interfaceExtends($atomic->value, \Traversable::class)) {
                     $items[] = self::getTraversableValueType($codebase, $atomic) ?? Type::getMixed();
@@ -3238,7 +3445,7 @@ final class Context
     }
 
     /**
-     * Whether a value of the type $atomic may be an object.
+     * Whether a value of the type $atomic may be an object of any class: an iterable is only read through a loop.
      *
      * @psalm-pure
      */
@@ -3252,7 +3459,8 @@ final class Context
             && !$atomic instanceof TClosedResource
             && !$atomic instanceof TArray
             && !$atomic instanceof TKeyedArray
-            && !$atomic instanceof TClassStringMap;
+            && !$atomic instanceof TClassStringMap
+            && !$atomic instanceof TIterable;
     }
 
     /**
@@ -3300,42 +3508,77 @@ final class Context
     }
 
     /**
-     * The classes of the objects of $type, declared by the class of $storage, and of the bounds of its template
-     * parameters: ANY_CLASS for an object whose class the analysis can't tell. An object of an intersection is of each
-     * of its classes.
+     * The objects of $types, the types of the attributes of $receiver if it is given, once each: null for an object
+     * whose class the analysis can't tell. An object of an intersection is of each of its classes the analysis can tell.
      *
-     * @return list<string>
+     * @param list<Union> $types
+     *
+     * @return list<TNamedObject|null>
      */
-    private static function getObjectClasses(Codebase $codebase, Union $type, ?ClassLikeStorage $storage = null): array
+    private static function getObjects(Codebase $codebase, array $types, ?TNamedObject $receiver = null): array
     {
-        $classes = [];
-        foreach ($type->getAtomicTypes() as $atomic) {
-            if ($atomic instanceof TTemplateParam) {
-                $classes = [...$classes, ...self::getObjectClasses($codebase, $atomic->as, $storage)];
-            } elseif ($atomic instanceof TNamedObject) {
-                foreach ([$atomic, ...array_values($atomic->extra_types)] as $object) {
-                    $class = $object instanceof TNamedObject ? $object->value : self::ANY_CLASS;
-                    // the class declaring the type, or the one extending it whose objects are typed
-                    if (null !== $storage && \in_array(strtolower($class), ['static', 'self', '$this'], true)) {
-                        $class = $storage->name;
-                    } elseif (null !== $storage && 'parent' === strtolower($class)) {
-                        $class = $storage->parent_class ?? self::ANY_CLASS;
+        $objects = [];
+        foreach ($types as $type) {
+            foreach (self::getAtomics($codebase, $type) as $atomic) {
+                if (!$atomic instanceof TNamedObject) {
+                    if (self::mayBeObject($atomic)) {
+                        $objects[] = null;
                     }
-
-                    $classes[] = $codebase->classlike_storage_provider->has($class) ? $class : self::ANY_CLASS;
+                    continue;
                 }
-            } elseif (self::mayBeObject($atomic)) {
-                $classes[] = self::ANY_CLASS;
+
+                $known = [];
+                foreach ([$atomic->setIntersectionTypes([]), ...array_values($atomic->extra_types)] as $part) {
+                    foreach ($part instanceof TTemplateParam ? self::getAtomics($codebase, $part->as) : [$part] as $object) {
+                        if (!$object instanceof TNamedObject) {
+                            continue;
+                        }
+
+                        // the object having the attribute, or the parent of its class
+                        $class = strtolower($object->value);
+                        if (null !== $receiver && \in_array($class, ['static', 'self', '$this'], true)) {
+                            $object = $receiver;
+                        } elseif (null !== $receiver && 'parent' === $class) {
+                            $object = new TNamedObject($codebase->classlike_storage_provider->get($receiver->value)->parent_class ?? 'parent');
+                        }
+
+                        if ($codebase->classlike_storage_provider->has($object->value)) {
+                            $known[] = $object;
+                        }
+                    }
+                }
+                $objects = [...$objects, ...[] === $known ? [null] : $known];
             }
         }
 
-        return $classes;
+        return self::uniqueObjects($objects);
+    }
+
+    /**
+     * The objects $objects, once each: only one of any class, which stands for all the others, if it is one of them.
+     *
+     * @param list<TNamedObject|null> $objects
+     *
+     * @return list<TNamedObject|null>
+     */
+    private static function uniqueObjects(array $objects): array
+    {
+        $unique = [];
+        foreach ($objects as $object) {
+            if (null === $object) {
+                return [null];
+            }
+            $unique[strtolower($object->getId())] = $object;
+        }
+
+        return array_values($unique);
     }
 
     /**
      * The nodes of what a PHP call of the method $methodName on an object of the class of $storage returns: those of
-     * the method and, if it has few of them (at most MAX_CALLED_METHODS methods in all), of its overrides. Linking a
-     * call to the bodies of many classes makes the resolution of the taint graph explode.
+     * the method and of its overrides. If there are more than MAX_CALLED_METHODS of them, the overrides return through a
+     * node all the attributes calling the method share: linking each of them to the bodies of many classes makes the
+     * resolution of the taint graph explode.
      *
      * A method whose calls Psalm specializes returns to each PHP call what that call gives it (see
      * getCallSpecialization()), so the attribute takes its return specialized to a call of its own: at the
@@ -3347,6 +3590,11 @@ final class Context
      */
     private static function getMethodReturns(Codebase $codebase, TaintFlowGraph $graph, ClassLikeStorage $storage, string $methodName, MethodIdentifier $declaringMethodId, MethodStorage $method): array
     {
+        $key = $storage->name.'::'.$methodName;
+        if (isset(self::$methodReturns[$key])) {
+            return self::$methodReturns[$key];
+        }
+
         $casedName = $method->cased_name ?? $methodName;
         $specialization = self::getCallSpecialization($codebase, $graph, $method, $method->location);
         $return = DataFlowNode::getForMethodReturn($storage->name.'::'.$casedName, $method, $specialization);
@@ -3358,23 +3606,40 @@ final class Context
             $graph->addPath($declaringReturn, $return, 'parent');
         }
 
-        $returns = [$return];
+        $overrides = [];
+        foreach (self::getOverrides($storage, $methodName) as $overrideId => $override) {
+            $overrides[] = $overrideReturn = DataFlowNode::getForMethodReturn($overrideId, $override, self::getCallSpecialization($codebase, $graph, $override, $override->location));
+            $graph->addNode($overrideReturn);
+        }
+
+        if (self::MAX_CALLED_METHODS <= \count($overrides)) {
+            $shared = DataFlowNode::getForPropertyFetch($storage->name.'::'.$casedName.' overrides');
+            $graph->addNode($shared);
+            foreach ($overrides as $overrideReturn) {
+                $graph->addPath($overrideReturn, $shared, 'arg');
+            }
+            $overrides = [$shared];
+        }
+
+        return self::$methodReturns[$key] = [$return, ...$overrides];
+    }
+
+    /**
+     * The methods $methodName of the classes extending or implementing the class of $storage, by method id.
+     *
+     * @return array<string, MethodStorage>
+     */
+    private static function getOverrides(ClassLikeStorage $storage, string $methodName): array
+    {
+        $overrides = [];
         foreach ($storage->final ? [] : self::getDescendants($storage->name) as $descendant) {
             $override = $descendant->methods[$methodName] ?? null;
             if (null !== $override && !$override->abstract) {
-                $returns[] = DataFlowNode::getForMethodReturn($descendant->name.'::'.($override->cased_name ?? $methodName), $override, self::getCallSpecialization($codebase, $graph, $override, $override->location));
+                $overrides[$descendant->name.'::'.($override->cased_name ?? $methodName)] = $override;
             }
         }
 
-        if (self::MAX_CALLED_METHODS < \count($returns)) {
-            return [$return];
-        }
-
-        foreach ($returns as $override) {
-            $graph->addNode($override);
-        }
-
-        return $returns;
+        return $overrides;
     }
 
     /**
@@ -3655,8 +3920,10 @@ final class Context
         // MAX_ATTRIBUTE_DEPTH attributes
         do {
             $count = \count($attributes);
+            // `varargs[0].name` reads `name` of an argument
+            $paths = [...array_values($attributes), ...array_values(array_filter(array_map(static fn (array $path): array => \array_slice($path, 1), $attributes)))];
             foreach ($macroArguments as $value) {
-                $addIncludedAttributes($getChains($value), array_values($attributes));
+                $addIncludedAttributes($getChains($value), $paths);
             }
         } while (\count($attributes) !== $count);
 

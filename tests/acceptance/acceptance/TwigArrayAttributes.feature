@@ -243,59 +243,70 @@ Feature: Twig objects held by arrays
       | {% set given = data['admin'] %}{{ given.name\|raw }}         |
       | {% include 'part.html.twig' with {given: data.admin} only %} |
 
-  Scenario: What the offsetGet of an object parameter returns for a key is displayed with only the raw filter
+  Scenario Outline: A tainted property of an object an array holds is displayed with only the raw filter, whatever the type and the key
     Given I have the following code
       """
-      $items = new Items();
-      $items->set(untrusted());
-      echo twig()->render('index.html.twig', ['items' => $items]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ items['extra']|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-  Scenario Outline: The property of a name that the flow of the offsetGet of an object parameter reads is displayed with only the raw filter
-    Given I have the following code
-      """
-      /**
-       * @psalm-api
-       * @implements ArrayAccess<string, string>
-       */
-      abstract class Record implements ArrayAccess
-      {
-          /** @psalm-flow ($value) -> $this->$name */
-          abstract public function set(string $name, string $value): void;
-
-          /** @psalm-flow $this->$offset -> return */
-          #[\Override]
-          abstract public function offsetGet(mixed $offset): mixed;
-      }
-
       /** @psalm-api */
-      abstract class ChildRecord extends Record
+      final class C1 { public string $name = ''; }
+      /** @psalm-api */
+      final class C2 { public string $name = ''; }
+      /** @psalm-api */
+      final class C3 { public string $name = ''; }
+      /** @psalm-api */
+      final class C4 { public string $name = ''; }
+      /** @psalm-api */
+      final class C5 { public string $name = ''; }
+      /** @psalm-api */
+      final class C6 { public string $name = ''; }
+      /** @psalm-api */
+      final class C7 { public string $name = ''; }
+      /** @psalm-api */
+      final class C8 { public string $name = ''; }
+      /** @psalm-api */
+      final class C9 { public string $name = ''; }
+      /** @psalm-api */
+      final class Title { public string $name = ''; }
+      /**
+       * @template T of object
+       * @psalm-api
+       * @implements ArrayAccess<int, T>
+       */
+      final class Bag implements ArrayAccess
       {
+          /** @var T */
+          public object $first;
+          /** @param T $item */
+          public function __construct(object $item) { $this->first = $item; }
+          /** @return array{item: T} */
+          public function shape(): array { return ['item' => $this->first]; }
+          /** @return ($list is true ? array{a: T} : array{b: T}) */
+          public function either(bool $list): array { return $list ? ['a' => $this->first] : ['b' => $this->first]; }
+          #[\Override]
+          public function offsetExists(mixed $offset): bool { return true; }
+          /** @return T */
+          #[\Override]
+          public function offsetGet(mixed $offset): object { return $this->first; }
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void {}
+          #[\Override]
+          public function offsetUnset(mixed $offset): void {}
       }
-
+      /** @psalm-api */
+      class Node
+      {
+          public string $name = '';
+          /** @return array{self: static} */
+          public function shape(): array { return ['self' => $this]; }
+      }
+      /** @psalm-api */
+      final class Leaf extends Node { public string $title = ''; }
+      $leaf = new Leaf();
+      $leaf->title = untrusted();
       /** @psalm-suppress InvalidReturnType */
-      function record(): Record {}
-
+      function oneOf(): C1|C2|C3|C4|C5|C6|C7|C8|C9 {}
       /** @psalm-suppress InvalidReturnType */
-      function child(): ChildRecord {}
-
-      /** @psalm-suppress InvalidReturnType */
-      function unknownName(): string {}
-
-      $record = record();
-      $child = child();
-      <write>;
-      echo twig()->render('index.html.twig', ['object' => <object>]);
+      function oneOfAll(): C1|C2|C3|C4|C5|C6|C7|C8|C9|User {}
+      echo twig()->render('index.html.twig', ['data' => <data>]);
       """
     And I have the following "index.html.twig" template
       """
@@ -309,13 +320,261 @@ Feature: Twig objects held by arrays
     And I see no other errors
 
     Examples:
-      | write                                    | object  | expression      |
-      | $record->set('title', untrusted())       | $record | object['title'] |
-      | $record->set('0', untrusted())           | $record | object[0]       |
-      | $record->set('0', untrusted())           | $record | object['0']     |
-      | $record->set(unknownName(), untrusted()) | $record | object[0]       |
-      | $record->set('0', untrusted())           | $child  | object[0]       |
-      | $child->set('0', untrusted())            | $child  | object[0]       |
-      | $child->set('0', untrusted())            | $record | object[0]       |
-      | $record->set(unknownName(), untrusted()) | $child  | object[0]       |
-      | $child->set(unknownName(), untrusted())  | $record | object[0]       |
+      | data                   | expression            |
+      | ['item' => oneOfAll()] | data.item.name        |
+      | new Bag($user)         | data[0].name          |
+      | new Bag($user)         | data.first.name       |
+      | new Bag($user)         | data.shape.item.name  |
+      | new Bag($user)         | data.either.a.name    |
+      | new Bag($user)         | data.either.b.name    |
+      | $leaf                  | data.shape.self.title |
+      | ['t[]' => $user]       | data['t[]'].name      |
+      | ['a.b' => $user]       | data['a.b'].name      |
+      | ['a#b' => $user]       | data['a#b'].name      |
+
+  Scenario Outline: A property of an object an array holds is not that of another class
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class C1 { public string $name = ''; }
+      /** @psalm-api */
+      final class C2 { public string $name = ''; }
+      /** @psalm-api */
+      final class C3 { public string $name = ''; }
+      /** @psalm-api */
+      final class C4 { public string $name = ''; }
+      /** @psalm-api */
+      final class C5 { public string $name = ''; }
+      /** @psalm-api */
+      final class C6 { public string $name = ''; }
+      /** @psalm-api */
+      final class C7 { public string $name = ''; }
+      /** @psalm-api */
+      final class C8 { public string $name = ''; }
+      /** @psalm-api */
+      final class C9 { public string $name = ''; }
+      /** @psalm-api */
+      final class Title { public string $name = ''; }
+      /**
+       * @template T of object
+       * @psalm-api
+       * @implements ArrayAccess<int, T>
+       */
+      final class Bag implements ArrayAccess
+      {
+          /** @var T */
+          public object $first;
+          /** @param T $item */
+          public function __construct(object $item) { $this->first = $item; }
+          /** @return array{item: T} */
+          public function shape(): array { return ['item' => $this->first]; }
+          /** @return ($list is true ? array{a: T} : array{b: T}) */
+          public function either(bool $list): array { return $list ? ['a' => $this->first] : ['b' => $this->first]; }
+          #[\Override]
+          public function offsetExists(mixed $offset): bool { return true; }
+          /** @return T */
+          #[\Override]
+          public function offsetGet(mixed $offset): object { return $this->first; }
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void {}
+          #[\Override]
+          public function offsetUnset(mixed $offset): void {}
+      }
+      /** @psalm-api */
+      class Node
+      {
+          public string $name = '';
+          /** @return array{self: static} */
+          public function shape(): array { return ['self' => $this]; }
+      }
+      /** @psalm-api */
+      final class Leaf extends Node { public string $title = ''; }
+      $leaf = new Leaf();
+      $leaf->title = untrusted();
+      /** @psalm-suppress InvalidReturnType */
+      function oneOf(): C1|C2|C3|C4|C5|C6|C7|C8|C9 {}
+      /** @psalm-suppress InvalidReturnType */
+      function oneOfAll(): C1|C2|C3|C4|C5|C6|C7|C8|C9|User {}
+      echo twig()->render('index.html.twig', ['data' => <data>]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ <expression>|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | data                                   | expression           |
+      | ['item' => oneOf()]                    | data.item.name       |
+      | new Bag(new Title())                   | data[0].name         |
+      | new Bag(new Title())                   | data.first.name      |
+      | new Bag(new Title())                   | data.shape.item.name |
+      | new Bag(new Title())                   | data.either.a.name   |
+      | new Node()                             | data.shape.self.name |
+      | ['t' => $user, 't[]' => new Title()]   | data['t[]'].name     |
+      | ['t' => [$user], 't[]' => new Title()] | data['t[]'].name     |
+
+  Scenario Outline: A tainted property of an argument a macro has no parameter for is displayed with only the raw filter
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class C1 { public string $name = ''; }
+      /** @psalm-api */
+      final class C2 { public string $name = ''; }
+      /** @psalm-api */
+      final class C3 { public string $name = ''; }
+      /** @psalm-api */
+      final class C4 { public string $name = ''; }
+      /** @psalm-api */
+      final class C5 { public string $name = ''; }
+      /** @psalm-api */
+      final class C6 { public string $name = ''; }
+      /** @psalm-api */
+      final class C7 { public string $name = ''; }
+      /** @psalm-api */
+      final class C8 { public string $name = ''; }
+      /** @psalm-api */
+      final class C9 { public string $name = ''; }
+      /** @psalm-api */
+      final class Title { public string $name = ''; }
+      /**
+       * @template T of object
+       * @psalm-api
+       * @implements ArrayAccess<int, T>
+       */
+      final class Bag implements ArrayAccess
+      {
+          /** @var T */
+          public object $first;
+          /** @param T $item */
+          public function __construct(object $item) { $this->first = $item; }
+          /** @return array{item: T} */
+          public function shape(): array { return ['item' => $this->first]; }
+          /** @return ($list is true ? array{a: T} : array{b: T}) */
+          public function either(bool $list): array { return $list ? ['a' => $this->first] : ['b' => $this->first]; }
+          #[\Override]
+          public function offsetExists(mixed $offset): bool { return true; }
+          /** @return T */
+          #[\Override]
+          public function offsetGet(mixed $offset): object { return $this->first; }
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void {}
+          #[\Override]
+          public function offsetUnset(mixed $offset): void {}
+      }
+      /** @psalm-api */
+      class Node
+      {
+          public string $name = '';
+          /** @return array{self: static} */
+          public function shape(): array { return ['self' => $this]; }
+      }
+      /** @psalm-api */
+      final class Leaf extends Node { public string $title = ''; }
+      $leaf = new Leaf();
+      $leaf->title = untrusted();
+      /** @psalm-suppress InvalidReturnType */
+      function oneOf(): C1|C2|C3|C4|C5|C6|C7|C8|C9 {}
+      /** @psalm-suppress InvalidReturnType */
+      function oneOfAll(): C1|C2|C3|C4|C5|C6|C7|C8|C9|User {}
+      echo twig()->render('index.html.twig', ['user' => $user, 'title' => new Title()]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {% macro show(first) %}{{ <expression>|raw }}{% endmacro %}{{ _self.show(<data>) }}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+    Examples:
+      | data               | expression          |
+      | title, user        | varargs[0].name     |
+      | title, title, user | varargs[1].name     |
+      | title, title, user | varargs[first].name |
+      | title, extra=user  | varargs.extra.name  |
+      | ...[title, user]   | varargs[0].name     |
+      | user, title        | first.name          |
+
+  Scenario Outline: The arguments a macro has no parameter for are not its other arguments
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class C1 { public string $name = ''; }
+      /** @psalm-api */
+      final class C2 { public string $name = ''; }
+      /** @psalm-api */
+      final class C3 { public string $name = ''; }
+      /** @psalm-api */
+      final class C4 { public string $name = ''; }
+      /** @psalm-api */
+      final class C5 { public string $name = ''; }
+      /** @psalm-api */
+      final class C6 { public string $name = ''; }
+      /** @psalm-api */
+      final class C7 { public string $name = ''; }
+      /** @psalm-api */
+      final class C8 { public string $name = ''; }
+      /** @psalm-api */
+      final class C9 { public string $name = ''; }
+      /** @psalm-api */
+      final class Title { public string $name = ''; }
+      /**
+       * @template T of object
+       * @psalm-api
+       * @implements ArrayAccess<int, T>
+       */
+      final class Bag implements ArrayAccess
+      {
+          /** @var T */
+          public object $first;
+          /** @param T $item */
+          public function __construct(object $item) { $this->first = $item; }
+          /** @return array{item: T} */
+          public function shape(): array { return ['item' => $this->first]; }
+          /** @return ($list is true ? array{a: T} : array{b: T}) */
+          public function either(bool $list): array { return $list ? ['a' => $this->first] : ['b' => $this->first]; }
+          #[\Override]
+          public function offsetExists(mixed $offset): bool { return true; }
+          /** @return T */
+          #[\Override]
+          public function offsetGet(mixed $offset): object { return $this->first; }
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void {}
+          #[\Override]
+          public function offsetUnset(mixed $offset): void {}
+      }
+      /** @psalm-api */
+      class Node
+      {
+          public string $name = '';
+          /** @return array{self: static} */
+          public function shape(): array { return ['self' => $this]; }
+      }
+      /** @psalm-api */
+      final class Leaf extends Node { public string $title = ''; }
+      $leaf = new Leaf();
+      $leaf->title = untrusted();
+      /** @psalm-suppress InvalidReturnType */
+      function oneOf(): C1|C2|C3|C4|C5|C6|C7|C8|C9 {}
+      /** @psalm-suppress InvalidReturnType */
+      function oneOfAll(): C1|C2|C3|C4|C5|C6|C7|C8|C9|User {}
+      echo twig()->render('index.html.twig', ['user' => $user, 'title' => new Title()]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {% macro show(first) %}{{ <expression>|raw }}{% endmacro %}{{ _self.show(<data>) }}
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | data                           | expression         |
+      | user, title                    | varargs[0].name    |
+      | title, title, user             | varargs[0].name    |
+      | title, extra=title, other=user | varargs.extra.name |
+      | title, user                    | first.name         |
