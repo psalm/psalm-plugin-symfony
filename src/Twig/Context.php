@@ -2252,9 +2252,10 @@ final class Context
                 $varargsKey = \is_int($key) ? (string) ($key - \count($names)) : $key;
                 foreach ($paths as $path) {
                     [$name, $isMethodCall] = self::parseAttribute($path[0]);
-                    if (1 < \count($path) && !$isMethodCall && (null === $name || null === $varargsKey || $name === $varargsKey)) {
+                    $argumentPath = \array_slice($path, 1);
+                    if ([] !== $argumentPath && !$isMethodCall && (null === $name || null === $varargsKey || $name === $varargsKey)) {
                         foreach ($bases as $base) {
-                            $this->linkAttribute($base, \array_slice($path, 1), $varargsBase, $path);
+                            $this->linkAttribute($base, $argumentPath, $varargsBase, $path);
                         }
                     }
                 }
