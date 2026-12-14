@@ -835,18 +835,27 @@ Feature: Twig objects of unknown classes
   Scenario: The magic methods of an object of an unknown class take the name of an attribute only known when rendering
     Given I have the following code
       """
-      /** @psalm-api */
-      final class Names
+      /**
+       * @psalm-api
+       * @implements ArrayAccess<string, string>
+       */
+      final class Names implements ArrayAccess
       {
-          public function __get(string $name): string { return 'No ' . $name; }
-          public function __isset(string $name): bool { return true; }
+          #[\Override]
+          public function offsetExists(mixed $offset): bool { return true; }
+          #[\Override]
+          public function offsetGet(mixed $offset): mixed { return 'No ' . $offset; }
+          #[\Override]
+          public function offsetSet(mixed $offset, mixed $value): void {}
+          #[\Override]
+          public function offsetUnset(mixed $offset): void {}
       }
 
       echo twig()->render('index.html.twig', ['value' => unknown(), 'attribute' => untrusted()]);
       """
     And I have the following "index.html.twig" template
       """
-      <h1>{{ attribute(value, attribute)|raw }}</h1>
+      <h1>{{ value[attribute]|raw }}</h1>
       """
     When I run Psalm with taint analysis
     Then I see these errors
