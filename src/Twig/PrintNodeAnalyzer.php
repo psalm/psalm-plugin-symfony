@@ -33,6 +33,9 @@ final class PrintNodeAnalyzer
     /** @var Context */
     private $context;
 
+    /** @var array{Node, list<DataFlowNode>}|null a printed value and its sources, analyzed once for its sinks (see analyzePrintNode()) */
+    private $printedValue;
+
     /**
      * @psalm-capabilities read-props
      */
@@ -41,7 +44,11 @@ final class PrintNodeAnalyzer
         $this->context = $context;
     }
 
-    public function analyzePrintNode(PrintNode $node): void
+    /**
+     * What $node prints is part of what the template outputs. Where in the markup it is printed ($position), escaping it
+     * for HTML text may not be enough: the value before its escapings is a sink there (see PrintPosition).
+     */
+    public function analyzePrintNode(PrintNode $node, ?PrintPosition $position = null): void
     {
         $expression = $node->getNode('expr');
 
@@ -49,9 +56,46 @@ final class PrintNodeAnalyzer
             throw new \RuntimeException('The expr node has an expected type.');
         }
 
-        foreach ($this->getPrintedTaintSources($expression) as $source) {
+        // the strategies of the escapings of the value, the outermost first: Twig escapes for HTML what an explicit
+        // escaping for another strategy gives
+        $strategies = [];
+        $value = $expression;
+        while ($value instanceof FilterExpression && self::isEscapingFilter($value)) {
+            $strategies[] = self::getStrategy($value);
+            $value = $value->getNode('node');
+        }
+        $sinkTaints = null === $position ? 0 : $position->getSinkTaints($strategies);
+
+        if (null !== $position && 0 !== $sinkTaints && [] !== $strategies) {
+            $this->printedValue = [$value, $this->getTaintSources($value)];
+            $this->context->addPositionSink($node, $position, $this->printedValue[1], $sinkTaints);
+        }
+
+        $sources = $this->getPrintedTaintSources($expression);
+        $this->printedValue = null;
+
+        if (null !== $position && 0 !== $sinkTaints && [] === $strategies) {
+            $this->context->addPositionSink($node, $position, $sources, $sinkTaints);
+        }
+
+        foreach ($sources as $source) {
             $this->context->addSink($node, $source);
         }
+    }
+
+    /**
+     * The literal strategy of the escaping $expression, `html` if not given, null if only known when rendering.
+     */
+    private static function getStrategy(FilterExpression $expression): ?string
+    {
+        $strategy = Context::getArgument($expression, 0, 'strategy');
+        if (null === $strategy) {
+            return 'html';
+        }
+
+        $name = $strategy instanceof ConstantExpression ? $strategy->getAttribute('value') : null;
+
+        return \is_string($name) ? $name : null;
     }
 
     /**
@@ -86,6 +130,10 @@ final class PrintNodeAnalyzer
      */
     public function getTaintSources(Node $expression): array
     {
+        if (null !== $this->printedValue && $this->printedValue[0] === $expression) {
+            return $this->printedValue[1];
+        }
+
         if ($expression instanceof FilterExpression) {
             if (self::isEscapingFilter($expression)) {
                 // the escaped value without the taints its strategy removes; autoescaping outputs the markup of a macro

@@ -2,12 +2,12 @@
 
 namespace Psalm\SymfonyPsalmPlugin\Tests\Symfony;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Psalm\SymfonyPsalmPlugin\Symfony\StubbedClass;
 
-/**
- * @testdox StubbedClassTest
- */
+#[TestDox('StubbedClassTest')]
 class StubbedClassTest extends TestCase
 {
     public function testAStubOfAnInstalledClassIsLoadable(): void
@@ -33,9 +33,7 @@ class StubbedClassTest extends TestCase
         $this->assertTrue(StubbedClass::isLoadable(__DIR__.'/../../../src/Stubs/common/Twig/twig_functions.stubphp'));
     }
 
-    /**
-     * @dataProvider stubs
-     */
+    #[DataProvider('stubs')]
     public function testReadsTheClassName(string $stub, ?string $className): void
     {
         $this->assertSame($className, StubbedClass::getClassName($stub));
@@ -44,7 +42,7 @@ class StubbedClassTest extends TestCase
     /**
      * @return iterable<array{string, ?string}>
      */
-    public function stubs(): iterable
+    public static function stubs(): iterable
     {
         yield 'class' => ["<?php\nnamespace Symfony\\Component\\Form;\n\nclass Form implements \\IteratorAggregate\n{\n}\n", 'Symfony\Component\Form\Form'];
         yield 'abstract class' => ["<?php\nnamespace Symfony\\Component\\Form;\n\n/**\n * @template T\n */\nabstract class AbstractType\n{\n}\n", 'Symfony\Component\Form\AbstractType'];
