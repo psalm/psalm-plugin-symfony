@@ -283,6 +283,9 @@ Feature: Twig objects of expressions
       | {{ (cleans\|reduce((carry, u) => u.owner, missing)).name\|raw }}                                                  |
       | {{ (cleans\|reduce((carry, u) => carry, user)).name\|raw }}                                                       |
       | {{ {(t): user}.o.name\|raw }}                                                                                     |
+      | {{ {(user.name): 1}\|keys\|join\|raw }}                                                                           |
+      | {{ (users\|slice(0, user.name))\|join\|raw }}                                                                     |
+      | {{ {a: {(user.name): 1}\|keys}.a\|join\|raw }}                                                                    |
       | {{ [...cleans, user][2].name\|raw }}                                                                              |
       | {% include 'part.html.twig' with {given: clean}\|merge({given: user}) only %}                                     |
       | {% macro show(given) %}{{ given.name\|raw }}{% endmacro %}{{ _self.show((missing ?: user)\|default(clean)) }}     |

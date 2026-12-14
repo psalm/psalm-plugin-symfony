@@ -416,15 +416,17 @@ final class TemplateReads
         $arguments = [];
         $isSpread = false;
         foreach ($array->getKeyValuePairs() as ['key' => $key, 'value' => $value]) {
-            if ($value instanceof SpreadUnary) {
+            // Twig < 3.17 marks the value rather than wrapping it
+            if ($value instanceof SpreadUnary || ($value->hasAttribute('spread') && true === $value->getAttribute('spread'))) {
                 $isSpread = true;
-                $arguments[] = new Operation(Operation::SPREAD, [$this->read($value->getNode('node'))]);
+                $arguments[] = new Operation(Operation::SPREAD, [$this->read($value instanceof SpreadUnary ? $value->getNode('node') : $value)]);
                 continue;
             }
 
             $name = $key instanceof ConstantExpression ? (string) $key->getAttribute('value') : null;
             // the items an array is made of before it shift its position
-            $arguments[] = new Operation(Operation::ARGUMENT, [$this->read($value)], $isSpread && null !== $name && ctype_digit($name) ? null : $name);
+            $operands = [$this->read($value), ...$key instanceof ConstantExpression ? [] : [$this->read($key)]];
+            $arguments[] = new Operation(Operation::ARGUMENT, $operands, $isSpread && null !== $name && ctype_digit($name) ? null : $name);
         }
 
         return $arguments;
@@ -476,7 +478,7 @@ final class TemplateReads
         $callable = $twigCallable?->getCallable();
         $call = new Operation(Operation::CALL, $operands, $name, callable: $twigCallable);
         $isCore = \is_array($callable) && \in_array($callable[0], [CoreExtension::class, EscaperExtension::class], true);
-        if (!$isCore && ($isFilter ? !\in_array($name, ['default', 'raw'], true) : !\in_array($callable, ['min', 'max'], true))) {
+        if (!$isCore && ($isFilter ? !\in_array($name, ['default', 'raw', 'escape', 'e'], true) : !\in_array($callable, ['min', 'max'], true))) {
             return $call;
         }
 
@@ -488,7 +490,7 @@ final class TemplateReads
         if (null === $value) {
             return match ($name) {
                 // an item of their first argument, or one of their arguments
-                'cycle', 'random', 'min', 'max' => [] === $operands ? self::getSequence([]) : new Operation(Operation::UNION, [$item($operands[0]), ...\in_array($name, ['min', 'max'], true) ? $operands : []]),
+                'cycle', 'random', 'min', 'max' => [] === $operands ? self::getSequence([]) : new Operation(Operation::UNION, [$item($operands[0]), ...\in_array($name, ['min', 'max'], true) ? $operands : [self::getSequence($operands)]]),
                 default => $call,
             };
         }
@@ -496,7 +498,7 @@ final class TemplateReads
         $argument = $arguments['arrow'] ?? $arguments['0'] ?? null;
         $isArrow = null !== $argument && Operation::ARROW === $argument->kind;
 
-        return match ($name) {
+        $result = match ($name) {
             'raw' => $value,
             'default' => new Operation(Operation::UNION, $operands),
             // the keys are kept
@@ -515,6 +517,11 @@ final class TemplateReads
             'keys', 'split', 'escape', 'e' => self::getSequence($operands),
             default => $call,
         };
+
+        // what the other arguments read is read too
+        $others = self::getSequence(array_values(array_filter($arguments, static fn (Operation $argument): bool => Operation::ARROW !== $argument->kind)));
+
+        return [] === $others->operands || \in_array($result, [$call, $value], true) || \in_array($name, ['default', 'merge'], true) ? $result : new Operation(Operation::UNION, [$others, $result]);
     }
 
     /**

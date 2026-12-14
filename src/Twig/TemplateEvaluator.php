@@ -356,7 +356,8 @@ final class TemplateEvaluator
     private function getEntries(array $operands, array $values = [], array $others = []): array
     {
         foreach ($operands as $operand) {
-            $value = $this->run($operand->operands[0]);
+            // the key of an ARGUMENT, if it is only known when rendering, only reads
+            $value = $this->runOperands($operand->operands)[0];
             if (Operation::ARGUMENT === $operand->kind && null !== $operand->name) {
                 $values[$operand->name] = $value;
                 continue;
