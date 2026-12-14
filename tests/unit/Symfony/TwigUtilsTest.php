@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Psalm\SymfonyPsalmPlugin\Tests\Symfony;
 
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psalm\Config;
 use Psalm\Context;
@@ -23,9 +24,7 @@ use RuntimeException;
 
 class TwigUtilsTest extends TestCase
 {
-    /**
-     * @dataProvider provideExpressions
-     */
+    #[DataProvider('provideExpressions')]
     public function testItCanExtractTheTemplateNameFromAnExpression(string $expression)
     {
         $code = '<?php'."\n".$expression;
@@ -45,7 +44,7 @@ class TwigUtilsTest extends TestCase
         $statementsAnalyzer->analyze($statements, new Context());
     }
 
-    public function provideExpressions(): array
+    public static function provideExpressions(): array
     {
         return [
             ['dummy("expected.twig");'],

@@ -265,12 +265,7 @@ final class Context
         $this->taint->addSink($sink);
         $shadow = TaintKind::class.'::SHADOW_URL_SCHEME';
         $restoredTaints = $position->isAfterUnknownScheme() && \defined($shadow) ? (int) \constant($shadow) : 0;
-        if (0 === $restoredTaints) {
-            $this->taint->addPath($value, $sink, 'arg');
-        } else {
-            /** @psalm-suppress TooManyArguments the Psalm releases without the constant don't take restored taints */
-            $this->taint->addPath($value, $sink, 'arg', 0, 0, 0, $restoredTaints);
-        }
+        $this->taint->addPath($value, $sink, 'arg', 0, 0, 0, $restoredTaints);
     }
 
     /**
@@ -1683,7 +1678,9 @@ final class Context
 
     /**
      * The methods the method call `item.name(...)` may call: the method `name`, `getName`, `isName` or `hasName` of
-     * any class, or else the `__call` of any class (see getMethodCallTaintDestination()).
+     * any class, or else the `__call` of any class (see getMethodCallTaintDestination()), but for the classes of PHP's
+     * extensions (`SoapClient`, `FFI`): Psalm knows them in every project, and a PHP call of theirs returns nothing of
+     * what it is given, unless their stub says so.
      *
      * @return list<array{string, MethodStorage, string}>
      */
@@ -1695,7 +1692,12 @@ final class Context
             $methods = [...$methods, ...$methodsByName[strtolower($methodName)] ?? []];
         }
 
-        return [] === $methods ? $methodsByName['__call'] ?? [] : $methods;
+        return [] !== $methods ? $methods : array_values(array_filter(
+            $methodsByName['__call'] ?? [],
+            static fn (array $method): bool => $codebase->classlike_storage_provider->get($method[2])->user_defined
+                || [] !== $method[1]->return_source_params
+                || 0 !== $method[1]->taint_source_types,
+        ));
     }
 
     /**
