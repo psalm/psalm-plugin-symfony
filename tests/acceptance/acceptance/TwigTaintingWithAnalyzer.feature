@@ -2698,7 +2698,7 @@ Feature: Twig tainting with analyzer
     When I run Psalm with taint analysis
     And I see no errors
 
-  Scenario: A number made by a Twig function of what a method returns is displayed with only the raw filter
+  Scenario: A number made by a Twig filter of what a method returns is displayed with only the raw filter
     Given I have the following code
       """
       /**
@@ -2717,7 +2717,7 @@ Feature: Twig tainting with analyzer
       """
     And I have the following "index.html.twig" template
       """
-      <h1>{{ round(price.formatPrice(untrusted))|raw }}</h1>
+      <h1>{{ price.formatPrice(untrusted)|length|raw }}</h1>
       """
     When I run Psalm with taint analysis
     And I see no errors
@@ -2904,17 +2904,85 @@ Feature: Twig tainting with analyzer
       | TaintedTextWithQuotes | Detected tainted text with possible quotes |
     And I see no other errors
 
-  Scenario: A twig template the analysis cannot parse is skipped
+  Scenario Outline: A twig template the analysis cannot parse is reported
     Given I have the following code
       """
       echo twig()->render('index.html.twig', ['untrusted' => $_GET['untrusted']]);
       """
     And I have the following "index.html.twig" template
       """
-      <h1>{{ untrusted|some_unknown_filter }}</h1>
+      <h1>
+        <template>
+      </h1>
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                   | Message                                                   |
+      | UnanalyzedTwigTemplate | The taints of the Twig template are not analyzed: <error> |
+    And I see no other errors
+    And I see the "UnanalyzedTwigTemplate" issue at line 2 of "templates/index.html.twig"
+
+    Examples:
+      | template                             | error                                     |
+      | {{ untrusted\|some_unknown_filter }} | Unknown "some_unknown_filter" filter.     |
+      | {{ some_unknown_function() }}        | Unknown "some_unknown_function" function. |
+      | {% some_unknown_tag %}               | Unknown "some_unknown_tag" tag.           |
+
+  Scenario: The issue of a twig template the analysis cannot parse can be suppressed
+    Given I have the following config
+      """
+      <?xml version="1.0"?>
+      <psalm totallyTyped="true">
+        <projectFiles>
+          <directory name="."/>
+          <directory name="templates"/>
+          <ignoreFiles allowMissingFiles="true">
+            <directory name="../../vendor" />
+            <directory name="./cache" />
+          </ignoreFiles>
+        </projectFiles>
+        <fileExtensions>
+           <extension name=".php" />
+           <extension name=".twig" checker="../../src/Twig/TemplateFileAnalyzer.php" scanner="../../src/Twig/TemplateFileScanner.php"/>
+        </fileExtensions>
+        <plugins>
+          <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin" />
+        </plugins>
+        <issueHandlers>
+          <UnusedVariable errorLevel="info"/>
+          <PluginIssue name="UnanalyzedTwigTemplate" errorLevel="info"/>
+        </issueHandlers>
+      </psalm>
+      """
+    And I have the following code
+      """
+      echo twig()->render('index.html.twig', ['untrusted' => $_GET['untrusted']]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {{ untrusted|some_unknown_filter }}
       """
     When I run Psalm with taint analysis
     And I see no errors
+
+  Scenario: The other templates than one the analysis cannot parse are analyzed
+    Given I have the following code
+      """
+      echo twig()->render('index.html.twig', ['untrusted' => $_GET['untrusted']]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ untrusted }}</h1>
+      """
+    And I have the following "other.html.twig" template
+      """
+      {{ name|some_unknown_filter }}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                   | Message                                                                                 |
+      | UnanalyzedTwigTemplate | The taints of the Twig template are not analyzed: Unknown "some_unknown_filter" filter. |
+    And I see no other errors
 
   Scenario: Two tainted parameters of the twig template are displayed with only the raw filter, the second one
     Given I have the following code
