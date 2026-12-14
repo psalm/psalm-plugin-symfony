@@ -290,8 +290,11 @@ final class PrintNodeAnalyzer
                 return [...$fetched, ...$objectSources];
             }
         } elseif (!$attribute instanceof ConstantExpression) {
-            // `attribute(item, name)`: the calls the name is made of still run
-            $this->getTaintSources($attribute);
+            // `attribute(item, name)`: the calls the name is made of still run, and the magic methods take it
+            $nameSources = $this->getTaintSources($attribute);
+            if (null !== $path) {
+                $this->context->addAttributeNameSources($path[0], $path[1], $nameSources);
+            }
         }
 
         // the arrow functions given to the method, which it may call with its object and its other arguments, and
