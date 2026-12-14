@@ -32,12 +32,16 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
     /** @var iterable<ModuleNode> the templates embedded in the template, which `embed` displays */
     private $embeddedTemplates = [];
 
+    /** @var PrintPositionVisitor|null where in the markup the template prints each value, if found before */
+    private $positions;
+
     /**
      * @psalm-capabilities read-props
      */
-    public function __construct(Context $context)
+    public function __construct(Context $context, ?PrintPositionVisitor $positions = null)
     {
         $this->context = $context;
+        $this->positions = $positions;
         $this->expressionAnalyzer = new PrintNodeAnalyzer($context);
     }
 
@@ -49,7 +53,7 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
         }
 
         if ($node instanceof PrintNode) {
-            $this->expressionAnalyzer->analyzePrintNode($node);
+            $this->expressionAnalyzer->analyzePrintNode($node, $this->positions?->getPosition($node));
         }
 
         if ($node instanceof SetNode && !$node->getAttribute('capture')) {

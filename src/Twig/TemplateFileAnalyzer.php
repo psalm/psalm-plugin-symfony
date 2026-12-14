@@ -12,6 +12,7 @@ use Twig\Error\Error;
 use Twig\Extension\ExtensionInterface;
 use Twig\Loader\ArrayLoader;
 use Twig\Loader\FilesystemLoader;
+use Twig\Node\Node;
 use Twig\NodeTraverser;
 use Twig\Source;
 
@@ -66,8 +67,18 @@ final class TemplateFileAnalyzer extends FileAnalyzer
 
         $twigContext = new Context($twig_source, $taint, $twig, $codebase, $this, $file_context ?? new PsalmContext());
 
+        // where in the markup the template, and the templates it embeds, print each value
+        $positions = new PrintPositionVisitor();
+        $positionTraverser = new NodeTraverser($twig, [$positions]);
+        $positionTraverser->traverse($tree);
+        /** @var iterable<Node> $embeddedTemplates */
+        $embeddedTemplates = $tree->getAttribute('embedded_templates') ?? [];
+        foreach ($embeddedTemplates as $embeddedTemplate) {
+            $positionTraverser->traverse($embeddedTemplate);
+        }
+
         $traverser = new NodeTraverser($twig, [
-            new TaintAnalysisVisitor($twigContext),
+            new TaintAnalysisVisitor($twigContext, $positions),
         ]);
 
         $traverser->traverse($tree);
