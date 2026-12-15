@@ -2995,8 +2995,9 @@ final class Context
         $magicMethods = [];
         foreach ($methodNames as $methodName) {
             $isMagic = \in_array($methodName, $magicNames, true);
+            $isDirect = !$isKey && null !== $name && $methodName === strtolower($name);
             foreach ($methodsByName[$methodName] ?? [] as [$methodId, $method, $class]) {
-                if ($isMagic && !self::isMagicMethodCalled($codebase->classlike_storage_provider->get($class), $methodName)) {
+                if ($isMagic && !$isDirect && !self::isMagicMethodCalled($codebase->classlike_storage_provider->get($class), $methodName)) {
                     continue;
                 }
 
@@ -3215,12 +3216,23 @@ final class Context
 
     /**
      * Whether Twig calls the magic method $methodName of an object of the class of $storage, which has it: `offsetGet`
-     * only of an ArrayAccess, and `__get` only if the class, or one extending it, has a method `__isset`.
+     * only if the class, or one extending it, is an ArrayAccess, and `__get` only if the class, or one extending it,
+     * has a method `__isset`.
      */
     private static function isMagicMethodCalled(ClassLikeStorage $storage, string $methodName): bool
     {
+        if ('offsetget' === $methodName) {
+            foreach ([$storage, ...self::getDescendants($storage->name)] as $class) {
+                if (self::isArrayAccess($class)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         if ('__get' !== $methodName) {
-            return 'offsetget' !== $methodName || self::isArrayAccess($storage);
+            return true;
         }
 
         foreach ([$storage, ...self::getDescendants($storage->name)] as $class) {
@@ -3435,9 +3447,21 @@ final class Context
                 $items[] = $atomic->type_params[1];
             } elseif ($atomic instanceof TKeyedArray) {
                 $items[] = $atomic->getGenericValueType();
-            } elseif ($atomic instanceof TNamedObject && $codebase->classOrInterfaceExists($atomic->value)) {
-                if ('traversable' === strtolower($atomic->value) || $codebase->classExtendsOrImplements($atomic->value, \Traversable::class) || $codebase->interfaceExtends($atomic->value, \Traversable::class)) {
-                    $items[] = self::getTraversableValueType($codebase, $atomic) ?? Type::getMixed();
+            } elseif ($atomic instanceof TNamedObject) {
+                $hasKnown = false;
+                foreach ([$atomic->setIntersectionTypes([]), ...array_values($atomic->extra_types)] as $part) {
+                    foreach ($part instanceof TTemplateParam ? self::getAtomics($part->as) : [$part] as $object) {
+                        if (!$object instanceof TNamedObject || !$codebase->classOrInterfaceExists($object->value)) {
+                            continue;
+                        }
+                        $hasKnown = true;
+                        if ('traversable' === strtolower($object->value) || $codebase->classExtendsOrImplements($object->value, \Traversable::class) || $codebase->interfaceExtends($object->value, \Traversable::class)) {
+                            $items[] = self::getTraversableValueType($codebase, $object) ?? Type::getMixed();
+                        }
+                    }
+                }
+                if (!$hasKnown) {
+                    $items[] = Type::getMixed();
                 }
             } elseif (self::mayBeObject($atomic)) {
                 $items[] = Type::getMixed();
@@ -3468,46 +3492,22 @@ final class Context
 
     /**
      * The type $object, of a class implementing Traversable, gives the TValue of Traversable: the type parameter of
-     * the class it stands for, or the type its class gives it. Not merely its last type parameter, which can be a
-     * purity template (`ArrayIterator<TKey, TValue, TStorage>`). Null if the analysis can't tell it.
-     *
-     * @psalm-capabilities read-props
+     * the class it stands for, or the type its class gives it, with the type arguments of $object. Not merely its last
+     * type parameter, which can be a purity template (`ArrayIterator<TKey, TValue, TStorage>`). Null if the analysis
+     * can't tell it.
      */
     private static function getTraversableValueType(Codebase $codebase, TNamedObject $object): ?Union
     {
         $storage = $codebase->classlike_storage_provider->get($object->value);
-        $class = $storage->name;
-        $name = 'TValue';
-        if ('traversable' !== strtolower($class)) {
-            $value = $storage->template_extended_params['Traversable']['TValue'] ?? null;
-            // what the classes it extends give it, down to a type parameter of its own
-            while (null !== $value) {
-                $atomics = $value->getAtomicTypes();
-                $parameter = 1 === \count($atomics) ? reset($atomics) : null;
-                if (!$parameter instanceof TTemplateParam) {
-                    return $value;
-                }
+        if ('traversable' === strtolower($storage->name)) {
+            $offset = array_search('TValue', array_keys($storage->template_types ?? []), true);
 
-                if (strtolower($parameter->defining_class) === strtolower($class)) {
-                    $name = $parameter->param_name;
-                    break;
-                }
-
-                $extended = $storage->template_extended_params[$parameter->defining_class][$parameter->param_name] ?? null;
-                if (null === $extended || $extended === $value) {
-                    return $value;
-                }
-                $value = $extended;
-            }
-
-            if (null === $value) {
-                return null;
-            }
+            return false === $offset || !$object instanceof TGenericObject ? null : $object->type_params[$offset] ?? null;
         }
 
-        $offset = array_search($name, array_keys($storage->template_types ?? []), true);
+        $value = $storage->template_extended_params['Traversable']['TValue'] ?? null;
 
-        return false === $offset || !$object instanceof TGenericObject ? null : $object->type_params[$offset] ?? null;
+        return null === $value ? null : self::replaceTypeParameters($codebase, $value, $object, $storage);
     }
 
     /**
@@ -3539,7 +3539,10 @@ final class Context
 
                         // the object having the attribute, or the parent of its class
                         $class = strtolower($object->value);
-                        if (null !== $receiver && \in_array($class, ['static', 'self', '$this'], true)) {
+                        if (null !== $receiver && (
+                            \in_array($class, ['static', 'self', '$this'], true)
+                            || ($object->is_static && (0 === strcasecmp($receiver->value, $object->value) || $codebase->classExtendsOrImplements($receiver->value, $object->value) || $codebase->interfaceExtends($receiver->value, $object->value)))
+                        )) {
                             $object = $receiver;
                         } elseif (null !== $receiver && 'parent' === $class) {
                             $object = new TNamedObject($codebase->classlike_storage_provider->get($receiver->value)->parent_class ?? 'parent');
@@ -3717,7 +3720,8 @@ final class Context
         try {
             $tree = $twig->parse($twig->tokenize($twig->getLoader()->getSourceContext($templateName)));
         } catch (Error) {
-            // a template the analysis cannot load or parse: its own analysis reports why
+            // a template the analysis can't find, as the loader has no namespaces, or can't parse, which its own analysis
+            // reports (see TemplateFileAnalyzer::analyze())
             return self::$templateReads[$templateName];
         }
 

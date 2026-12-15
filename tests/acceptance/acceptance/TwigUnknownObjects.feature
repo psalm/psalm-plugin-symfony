@@ -913,3 +913,162 @@ Feature: Twig objects of unknown classes
       | TaintedHtml           | Detected tainted HTML                      |
       | TaintedTextWithQuotes | Detected tainted text with possible quotes |
     And I see no other errors
+
+  Scenario: Twig calls inherited offsetGet of an ArrayAccess subclass on an unknown object
+    Given I have the following code
+      """
+      /** @psalm-api */
+      class BaseStore
+      {
+          private string $value = '';
+          public function set(string $value): void { $this->value = $value; }
+          public function offsetExists(mixed $offset): bool { return true; }
+          public function offsetGet(mixed $offset): string { return $this->value; }
+          public function offsetSet(mixed $offset, mixed $value): void {}
+          public function offsetUnset(mixed $offset): void {}
+      }
+      /**
+       * @psalm-api
+       * @implements ArrayAccess<string, string>
+       */
+      final class ArrayStore extends BaseStore implements ArrayAccess {}
+
+      $store = new ArrayStore();
+      $store->set(untrusted());
+      echo twig()->render('index.html.twig', ['value' => unknown()]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ value.other|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+  Scenario: A native static return type resolves to the subclass
+    Given I have the following code
+      """
+      /** @psalm-api */
+      class BaseNode
+      {
+          public function selfNode(): static { return $this; }
+      }
+      /** @psalm-api */
+      final class LeafNode extends BaseNode
+      {
+          public string $title = '';
+      }
+
+      $leaf = new LeafNode();
+      $leaf->title = untrusted();
+      echo twig()->render('index.html.twig', ['leaf' => $leaf]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <h1>{{ leaf.selfNode.title|raw }}</h1>
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+  Scenario: A tainted property of an item of an intersection with Traversable is displayed with only the raw filter
+    Given I have the following code
+      """
+      /**
+       * @psalm-suppress InvalidReturnType
+       * @return Countable&Traversable<int, User>
+       */
+      function users(): Countable {}
+
+      echo twig()->render('index.html.twig', ['items' => users()]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {% for item in items %}<h1>{{ item.name|raw }}</h1>{% endfor %}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+  Scenario: A tainted property of an item of a Traversable wrapping its type parameter is displayed with only the raw filter
+    Given I have the following code
+      """
+      /**
+       * @psalm-api
+       * @template T
+       */
+      final class ItemBox
+      {
+          /** @param T $item */
+          public function __construct(public mixed $item) {}
+      }
+      /**
+       * @psalm-api
+       * @template T
+       * @implements IteratorAggregate<int, ItemBox<T>>
+       */
+      final class BoxList implements IteratorAggregate
+      {
+          /** @param list<ItemBox<T>> $boxes */
+          public function __construct(private array $boxes) {}
+          /** @return Traversable<int, ItemBox<T>> */
+          #[\Override]
+          public function getIterator(): Traversable { return new ArrayIterator($this->boxes); }
+      }
+
+      echo twig()->render('index.html.twig', ['boxes' => new BoxList([new ItemBox($user)])]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {% for box in boxes %}<h1>{{ box.item.name|raw }}</h1>{% endfor %}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+  Scenario: An item of a Traversable wrapping its type parameter is not of another class
+    Given I have the following code
+      """
+      /**
+       * @psalm-api
+       * @template T
+       */
+      final class ItemBox
+      {
+          /** @param T $item */
+          public function __construct(public mixed $item) {}
+      }
+      /**
+       * @psalm-api
+       * @template T
+       * @implements IteratorAggregate<int, ItemBox<T>>
+       */
+      final class BoxList implements IteratorAggregate
+      {
+          /** @param list<ItemBox<T>> $boxes */
+          public function __construct(private array $boxes) {}
+          /** @return Traversable<int, ItemBox<T>> */
+          #[\Override]
+          public function getIterator(): Traversable { return new ArrayIterator($this->boxes); }
+      }
+
+      echo twig()->render('index.html.twig', ['boxes' => new BoxList([new ItemBox(new Holder())])]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {% for box in boxes %}<h1>{{ box.item.name|raw }}</h1>{% endfor %}
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
