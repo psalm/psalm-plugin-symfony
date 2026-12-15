@@ -18,6 +18,7 @@ use Twig\Node\ModuleNode;
 use Twig\Node\Node;
 use Twig\Node\PrintNode;
 use Twig\Node\SetNode;
+use Twig\Node\WithNode;
 use Twig\NodeTraverser;
 use Twig\NodeVisitor\NodeVisitorInterface;
 
@@ -99,6 +100,14 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
             $this->analyzeIncludeNode($node, $env);
         }
 
+        if ($node instanceof WithNode) {
+            $this->context->enterWith(
+                $node,
+                $this->expressionAnalyzer->getIncludedVariables($node->hasNode('variables') ? $node->getNode('variables') : null),
+                !$node->getAttribute('only'),
+            );
+        }
+
         if ($node instanceof MacroNode) {
             $this->context->enterMacro($node);
         }
@@ -115,6 +124,10 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
 
         if ($node instanceof ForNode) {
             $this->context->leaveLoop();
+        }
+
+        if ($node instanceof WithNode) {
+            $this->context->leaveWith();
         }
 
         if ($node instanceof MacroNode) {
@@ -178,7 +191,8 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
 
     /**
      * `include` and `embed` display what the included template outputs, given the variables of `with` and unless
-     * `only` the context of this template. The blocks an `embed` overrides are displayed with this context.
+     * `only` the context of this template. The blocks an `embed` overrides are displayed with this context and
+     * these variables.
      */
     private function analyzeIncludeNode(IncludeNode $node, Environment $env): void
     {
@@ -195,17 +209,20 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
             $template = $node->getNode('expr');
         }
 
+        $variables = $this->expressionAnalyzer->getIncludedVariables($node->hasNode('variables') ? $node->getNode('variables') : null);
         if ($template instanceof ConstantExpression && \is_string($template->getAttribute('value'))) {
             $this->context->addOutput($this->context->includeTemplate(
                 $node,
                 $template->getAttribute('value'),
-                $this->expressionAnalyzer->getIncludedVariables($node->hasNode('variables') ? $node->getNode('variables') : null),
+                $variables,
                 !$node->getAttribute('only'),
             ));
         }
 
         if (null !== $embeddedTemplate) {
+            $this->context->enterWith($node, $variables, !$node->getAttribute('only'));
             (new NodeTraverser($env, [$this]))->traverse($embeddedTemplate->getNode('blocks'));
+            $this->context->leaveWith();
         }
     }
 }

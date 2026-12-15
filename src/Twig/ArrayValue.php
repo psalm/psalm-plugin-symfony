@@ -9,8 +9,7 @@ use Psalm\Type\Atomic\TNamedObject;
 
 /**
  * An array a template reads (see TemplateEvaluator): one of a PHP type, $type, declared by the class of $receiver if it
- * is given, or one the template itself makes, of the values $values by key and of the values $others of the keys the
- * analysis can't tell.
+ * is given, or one the template itself makes, of the values $values by key, and $others for the other keys.
  *
  * @psalm-import-type Values from TemplateEvaluator
  *

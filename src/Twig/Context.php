@@ -64,10 +64,10 @@ use Twig\Util\CallableArgumentsExtractor;
 
 /**
  * @psalm-type IncludedVariables = array{
- *     keyed: array<string, list<DataFlowNode>>,
+ *     keyed: array<array-key, list<DataFlowNode>>,
  *     unkeyed: list<DataFlowNode>,
  *     whole: list<DataFlowNode>,
- *     printed: array<string, list<DataFlowNode>>,
+ *     printed: array<array-key, list<DataFlowNode>>,
  * } the variables an include gives: the values of the keys of `with` by name, those of its keys the analysis can't
  *   tell, and the arrays it can't tell the keys of; and by name what printing those set to a variable gives (see
  *   taintPrintedVariable()), whose keyed values are then what the variable holds
@@ -139,6 +139,12 @@ final class Context
 
     /** @var list<array<string, array{non-empty-list<DataFlowNode>|null, non-empty-list<DataFlowNode>|null}>> the values, and what printing them gives, the targets of the loops the analysis is in had before them */
     private $loopTargets = [];
+
+    /** @var list<array{array<string, non-empty-list<DataFlowNode>>, array<string, non-empty-list<DataFlowNode>>, bool}> the values, what printing them gives, and whether the scope was isolated before each `with` the analysis is in */
+    private array $withScopes = [];
+
+    /** whether the current `with` or `embed` scope is isolated (`only`) and does not see outer template variables */
+    private bool $isolatedScope = false;
 
     /** @var array<string, DataFlowNode> the nodes of the template, by Twig node and label */
     private $nodes = [];
@@ -286,8 +292,8 @@ final class Context
             return $this->localVariables[$variableName];
         }
 
-        // a macro only sees its arguments and the globals of Twig, which the analysis doesn't know the values of
-        return null === $this->templateScope
+        // a macro, or an isolated `with ... only`, only sees its own variables and globals, which the analysis doesn't know the values of
+        return null === $this->templateScope && !$this->isolatedScope
             ? [$this->getContextVariable($variableName, $expression)]
             : [$this->getNode($expression, $variableName, 'global')];
     }
@@ -301,8 +307,8 @@ final class Context
             return $this->localStrings[$variableName] ?? $this->localVariables[$variableName];
         }
 
-        // a macro doesn't see the variables of the template (see getObjectVariable())
-        return null === $this->templateScope
+        // a macro, or an isolated `with ... only`, doesn't see the variables of the template (see getObjectVariable())
+        return null === $this->templateScope && !$this->isolatedScope
             ? [$this->unassignedStrings[$variableName] ??= $this->getNode($expression, '(string) '.$variableName, 'read')]
             : $this->getObjectVariable($variableName, $expression);
     }
@@ -1686,7 +1692,7 @@ final class Context
      *
      * @return list<array{string, FunctionLikeStorage}>
      */
-    private static function getCallableTargets(Codebase $codebase, $callable, ?string $scannedFile = null): array
+    public static function getCallableTargets(Codebase $codebase, $callable, ?string $scannedFile = null): array
     {
         if ($callable instanceof \Closure) {
             $reflection = new \ReflectionFunction($callable);
@@ -1850,6 +1856,67 @@ final class Context
         $this->localVariables[$destinationName] = $isConditional
             ? [...$this->taintObjectVariable($destinationVariable), $taintDestination, ...$markup]
             : [$taintDestination, ...$markup];
+    }
+
+    /**
+     * Enters the body of $node, a `with`, or the blocks an `embed` overrides, which see the variables $variables (and
+     * outer variables if $withContext), and whose assignments don't outlive it (see leaveWith()).
+     *
+     * @param IncludedVariables $variables
+     */
+    public function enterWith(Node $node, array $variables, bool $withContext = true): void
+    {
+        $this->withScopes[] = [$this->localVariables, $this->localStrings, $this->isolatedScope];
+        if (!$withContext) {
+            $this->localVariables = [];
+            $this->localStrings = [];
+            $this->isolatedScope = true;
+        }
+
+        foreach ($variables['keyed'] as $name => $sources) {
+            $name = (string) $name;
+            $this->localVariables[$name] = [$this->getWithVariable($node, $name, '', $sources)];
+            unset($this->localStrings[$name]);
+            if (isset($variables['printed'][$name])) {
+                $this->localStrings[$name] = [$this->getWithVariable($node, $name, '(string) ', $variables['printed'][$name])];
+            }
+        }
+
+        if ([] === $variables['unkeyed'] && [] === $variables['whole']) {
+            return;
+        }
+
+        // any variable can be given by a key the analysis can't tell
+        foreach (TemplateReads::get($this->twig, $this->sourceContext->getName())->getVariables() as $name) {
+            $given = $this->getWithVariable($node, $name, 'any ', $variables['unkeyed']);
+            foreach ($variables['whole'] as $source) {
+                $this->taint->addPath($source, $given, "arrayvalue-fetch-'".$name."'");
+            }
+            $printed = $this->getPrintedVariable($name, $node);
+            $this->localVariables[$name] = [...$this->getObjectVariable($name, $node), $given];
+            $this->localStrings[$name] = [...$printed, $given];
+        }
+    }
+
+    /**
+     * @psalm-capabilities read-props|write-this-props|write-refs
+     */
+    public function leaveWith(): void
+    {
+        [$this->localVariables, $this->localStrings, $this->isolatedScope] = array_pop($this->withScopes) ?? [[], [], false];
+    }
+
+    /**
+     * @param list<DataFlowNode> $sources
+     */
+    private function getWithVariable(Node $node, string $name, string $prefix, array $sources): DataFlowNode
+    {
+        $variable = $this->getNode($node, $prefix.$name, 'with');
+        foreach ($sources as $source) {
+            $this->taint->addPath($source, $variable, 'arg');
+        }
+
+        return $variable;
     }
 
     /**

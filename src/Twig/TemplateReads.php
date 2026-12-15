@@ -6,6 +6,8 @@ namespace Psalm\SymfonyPsalmPlugin\Twig;
 
 use Twig\Environment;
 use Twig\Error\Error;
+use Twig\Extension\CoreExtension;
+use Twig\Extension\EscaperExtension;
 use Twig\Node\EmbedNode;
 use Twig\Node\Expression\AbstractExpression;
 use Twig\Node\Expression\ArrayExpression;
@@ -27,6 +29,9 @@ use Twig\Node\MacroNode;
 use Twig\Node\ModuleNode;
 use Twig\Node\Node;
 use Twig\Node\SetNode;
+use Twig\Node\WithNode;
+use Twig\TwigFilter;
+use Twig\TwigFunction;
 
 /**
  * What a template does with the objects it is given (see Operation), in the order TaintAnalysisVisitor analyzes it.
@@ -296,6 +301,17 @@ final class TemplateReads
                 : new Operation(Operation::MACRO, $this->readMacroArguments($node), $called[0], (string) $called[1]->getAttribute('name'));
         }
 
+        if ($node instanceof WithNode) {
+            return new Operation(
+                Operation::WITH,
+                [
+                    $this->read($node->getNode('body')),
+                    ...$this->readArguments($node->hasNode('variables') ? $node->getNode('variables') : null),
+                ],
+                flag: !$node->getAttribute('only'),
+            );
+        }
+
         $operands = [];
         $embeddedTemplate = null;
         if ($node instanceof ModuleNode) {
@@ -314,11 +330,21 @@ final class TemplateReads
         }
 
         if (null !== $embeddedTemplate) {
-            // the blocks it overrides are displayed here, with the variables of the template
-            $operands[] = $this->read($embeddedTemplate->getNode('blocks'));
+            // the blocks it overrides are displayed here, with the variables of the template unless `only`
+            $arguments = $this->readArguments($node->hasNode('variables') ? $node->getNode('variables') : null);
+            $operands[] = new Operation(Operation::WITH, [$this->read($embeddedTemplate->getNode('blocks')), ...$arguments], flag: !$node->getAttribute('only'));
         }
 
-        return self::getSequence([...$operands, ...$this->readOperands($node)]);
+        if ($node instanceof IncludeNode && (null !== $include || null !== $embeddedTemplate)) {
+            return self::getSequence($operands);
+        }
+
+        // what an `include` is given is read above, what the function `include` gives is a string
+        if (null !== $include || null !== $embeddedTemplate || !$node instanceof AbstractExpression) {
+            return self::getSequence([...$operands, ...$this->readOperands($node)]);
+        }
+
+        return $this->readExpression($node);
     }
 
     /**
@@ -354,7 +380,7 @@ final class TemplateReads
         $hasArrow = [] !== array_filter($operands, static fn (Operation $operand): bool => Operation::ARROW === $operand->kind);
         $operands = array_values(array_filter($operands, static fn (Operation $operand): bool => match ($operand->kind) {
             Operation::SEQUENCE => [] !== $operand->operands,
-            Operation::VARIABLE => $hasArrow,
+            Operation::VARIABLE, Operation::UNKNOWN => $hasArrow,
             default => true,
         }));
 
@@ -378,18 +404,143 @@ final class TemplateReads
 
     private function readInclude(string $templateName, ?Node $variables, bool $withContext): Operation
     {
-        $arguments = [];
-        foreach ($variables instanceof ArrayExpression ? $variables->getKeyValuePairs() : [] as ['key' => $key, 'value' => $value]) {
-            if ($key instanceof ConstantExpression) {
-                $arguments[] = new Operation(Operation::ARGUMENT, [$this->read($value)], (string) $key->getAttribute('value'));
-            }
-        }
-
         if ($withContext) {
             $this->includedTemplates[$templateName] = true;
         }
 
-        return new Operation(Operation::INCLUDE, $arguments, $templateName, flag: $withContext);
+        return new Operation(Operation::INCLUDE, $this->readArguments($variables), $templateName, flag: $withContext);
+    }
+
+    /**
+     * The values of the array $array, by key.
+     *
+     * @return list<Operation>
+     */
+    private function readArguments(?Node $array): array
+    {
+        if (!$array instanceof ArrayExpression) {
+            return null === $array ? [] : [new Operation(Operation::SPREAD, [$this->read($array)])];
+        }
+
+        $arguments = [];
+        $isSpread = false;
+        foreach ($array->getKeyValuePairs() as ['key' => $key, 'value' => $value]) {
+            // Twig < 3.17 marks the value rather than wrapping it
+            if ($value instanceof SpreadUnary || ($value->hasAttribute('spread') && true === $value->getAttribute('spread'))) {
+                $isSpread = true;
+                $arguments[] = new Operation(Operation::SPREAD, [$this->read($value instanceof SpreadUnary ? $value->getNode('node') : $value)]);
+                continue;
+            }
+
+            $name = $key instanceof ConstantExpression ? (string) $key->getAttribute('value') : null;
+            // the items an array is made of before it shift its position
+            $operands = [$this->read($value), ...$key instanceof ConstantExpression ? [] : [$this->read($key)]];
+            $arguments[] = new Operation(Operation::ARGUMENT, $operands, $isSpread && null !== $name && ctype_digit($name) ? null : $name);
+        }
+
+        return $arguments;
+    }
+
+    /**
+     * What an expression of the template other than a variable or an attribute gives: for a condition, what its branches
+     * give, for a filter or a function of Twig giving back what it is given, or items of it, these, and for another one
+     * what its PHP callable is declared to return. A literal, an operation or a test gives a string, a number or a
+     * boolean.
+     */
+    private function readExpression(AbstractExpression $expression): Operation
+    {
+        if ($expression instanceof ArrayExpression) {
+            return new Operation(Operation::ARRAY, $this->readArguments($expression));
+        }
+
+        // `a ? b : c`, `a ?: b` and `a ?? b`, whose branches Twig >= 3.17 names left and right
+        foreach ([['expr1', 'expr2', 'expr3'], ['test', 'left', 'right']] as [$condition, $left, $right]) {
+            if ($expression->hasNode($left) && $expression->hasNode($right) && $expression->hasNode($condition)) {
+                return new Operation(Operation::UNION, [
+                    self::getSequence([$this->read($expression->getNode($condition))]),
+                    $this->read($expression->getNode($left)),
+                    $this->read($expression->getNode($right)),
+                ]);
+            }
+        }
+
+        if ($expression instanceof FilterExpression || ($expression instanceof FunctionExpression && 'include' !== $expression->getAttribute('name'))) {
+            return $this->readCall($expression);
+        }
+
+        $isTwig = str_starts_with($expression::class, 'Twig\\');
+
+        return $isTwig ? self::getSequence($this->readOperands($expression)) : new Operation(Operation::UNION, [...$this->readOperands($expression), new Operation(Operation::UNKNOWN)]);
+    }
+
+    private function readCall(FilterExpression|FunctionExpression $expression): Operation
+    {
+        $isFilter = $expression instanceof FilterExpression;
+        $column = $isFilter ? self::getArgument($expression, 0, 'name') : null;
+        $name = $isFilter ? Context::getFilterName($expression) : (string) $expression->getAttribute('name');
+        $arguments = $expression->hasNode('arguments') ? array_map($this->read(...), iterator_to_array($expression->getNode('arguments'))) : [];
+        $value = $isFilter ? $this->read($expression->getNode('node')) : null;
+        $operands = [...null === $value ? [] : [$value], ...array_values($arguments)];
+
+        $twigCallable = $expression->hasAttribute('twig_callable') ? $expression->getAttribute('twig_callable') : null;
+        $twigCallable = $twigCallable instanceof TwigFilter || $twigCallable instanceof TwigFunction ? $twigCallable : null;
+        $callable = $twigCallable?->getCallable();
+        $call = new Operation(Operation::CALL, $operands, $name, callable: $twigCallable);
+        $isCore = \is_array($callable) && \in_array($callable[0], [CoreExtension::class, EscaperExtension::class], true);
+        if (!$isCore && ($isFilter ? !\in_array($name, ['default', 'raw', 'escape', 'e'], true) : !\in_array($callable, ['min', 'max'], true))) {
+            return $call;
+        }
+
+        $item = static fn (Operation $value): Operation => new Operation(Operation::ITEMS, [$value]);
+        $array = static fn (Operation ...$values): Operation => new Operation(Operation::ARRAY, array_map(
+            static fn (Operation $value): Operation => new Operation(Operation::ARGUMENT, [$value]),
+            array_values($values),
+        ));
+        if (null === $value) {
+            return match ($name) {
+                // an item of their first argument
+                'cycle', 'random' => [] === $operands
+                    ? $call
+                    : new Operation(Operation::UNION, [$item($operands[0]), self::getSequence(\array_slice($operands, 1))]),
+                // an item of their single argument, or one of their arguments
+                'min', 'max' => 1 === \count($operands) ? $item($operands[0]) : new Operation(Operation::UNION, $operands),
+                default => $call,
+            };
+        }
+
+        $argument = $arguments['arrow'] ?? $arguments['0'] ?? null;
+        $isArrow = null !== $argument && Operation::ARROW === $argument->kind;
+        $fill = 'batch' === $name ? $arguments['fill'] ?? $arguments['1'] ?? null : null;
+
+        $result = match ($name) {
+            'raw' => $value,
+            'default' => new Operation(Operation::UNION, $operands),
+            // the keys are kept
+            'filter', 'sort' => $isArrow ? new Operation(Operation::MAP, [$value, $argument], $name) : $value,
+            'find' => $isArrow ? new Operation(Operation::MAP, [$value, $argument], $name) : $item($value),
+            'first', 'last' => $item($value),
+            'reverse', 'shuffle', 'slice' => $array($item($value)),
+            'merge' => new Operation(Operation::ARRAY, array_map(static fn (Operation $operand): Operation => new Operation(Operation::SPREAD, [$operand]), $operands)),
+            'batch' => $array($array(...[$item($value), ...null === $fill ? [] : [$fill]])),
+            'map' => $isArrow ? $array(new Operation(Operation::MAP, [$value, $argument], $name)) : $array(new Operation(Operation::UNION, [...$operands, new Operation(Operation::UNKNOWN)])),
+            'reduce' => $isArrow
+                ? new Operation(Operation::MAP, [$value, $argument, $arguments['initial'] ?? $arguments['1'] ?? self::getSequence([])], $name)
+                : $call,
+            // the analysis only tells the name of a literal column
+            'column' => $array(new Operation(Operation::ATTRIBUTE, [$item($value)], $column instanceof ConstantExpression ? self::escapeAttributeName((string) $column->getAttribute('value')) : self::ANY_ATTRIBUTE)),
+            'keys', 'split', 'escape', 'e' => self::getSequence($operands),
+            default => $call,
+        };
+
+        // what the other arguments read is read too
+        $others = self::getSequence(array_values(array_filter($arguments, static fn (Operation $argument): bool => Operation::ARROW !== $argument->kind && $argument !== $fill)));
+
+        return [] === $others->operands
+            || \in_array($result, [$call, $value], true)
+            || \in_array($name, ['default', 'merge', 'keys', 'split', 'escape', 'e'], true)
+            || ('reduce' === $name && $isArrow)
+            ? $result
+            : new Operation(Operation::UNION, [$others, $result]);
     }
 
     /**

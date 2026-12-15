@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Psalm\SymfonyPsalmPlugin\Twig;
 
+use Twig\TwigFilter;
+use Twig\TwigFunction;
+
 /**
  * What a template does with values which can be objects, as TemplateEvaluator evaluates it: what TemplateReads keeps of
  * the syntax tree of the template, far smaller than it.
@@ -39,8 +42,29 @@ final class Operation
     /** calls the macro $id of the template $name with its operands */
     public const MACRO = 8;
 
-    /** gives an INCLUDE, or a MACRO, its operand, as the variable, or the position or the name, $name */
+    /** gives an INCLUDE, a MACRO, a WITH or an ARRAY its operand, as the variable, the position, the name or the key $name, null if the analysis can't tell it */
     public const ARGUMENT = 9;
+
+    /** gives an INCLUDE, a WITH or an ARRAY the items of its operand, under their keys */
+    public const SPREAD = 10;
+
+    /** gives what any of its operands gives */
+    public const UNION = 11;
+
+    /** gives an array of its operands */
+    public const ARRAY = 12;
+
+    /** calls the filter or the function $callable, if the analysis can tell it, with its operands */
+    public const CALL = 13;
+
+    /** applies the arrow filter $name (`map`, `filter`, `sort`, `find` or `reduce`) to its first operand with the arrow function in its second operand (and initial value in its third for `reduce`) */
+    public const MAP = 14;
+
+    /** evaluates its first operand with the variables of the template (if $flag), and those the other ones give like to an INCLUDE */
+    public const WITH = 15;
+
+    /** gives a value the analysis can't tell */
+    public const UNKNOWN = 16;
 
     /**
      * @param self::*    $kind
@@ -52,6 +76,7 @@ final class Operation
         public readonly ?string $name = null,
         public readonly string $id = '',
         public readonly bool $flag = false,
+        public readonly TwigFilter|TwigFunction|null $callable = null,
     ) {
     }
 }

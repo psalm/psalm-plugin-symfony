@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace Psalm\SymfonyPsalmPlugin\Twig;
 
 use Psalm\Codebase;
+use Psalm\Internal\Codebase\InternalCallMapHandler;
 use Psalm\Internal\Codebase\TaintFlowGraph;
 use Psalm\Internal\DataFlow\DataFlowNode;
+use Psalm\Type;
 use Psalm\Type\Atomic\TArray;
+use Psalm\Type\Atomic\TCallable;
 use Psalm\Type\Atomic\TClassStringMap;
 use Psalm\Type\Atomic\TIterable;
 use Psalm\Type\Atomic\TKeyedArray;
 use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\Union;
 use Twig\Environment;
+use Twig\TwigFilter;
+use Twig\TwigFunction;
 
 /**
  * Evaluates a template with the types of the variables it is rendered with, to give each attribute it reads what Twig
@@ -44,6 +49,9 @@ final class TemplateEvaluator
     /** @var array<string, Values> type and attribute => what Twig gives for the attribute of an object of the type */
     private static array $attributes = [];
 
+    /** @var array<string, Values> filter, or function => what it returns */
+    private static array $returns = [];
+
     /**
      * @param array<string, Values> $variables
      * @param Values                $others    what the other variables hold
@@ -54,7 +62,7 @@ final class TemplateEvaluator
         private readonly Environment $twig,
         private readonly string $templateName,
         private array $variables,
-        private readonly array $others,
+        private array $others,
     ) {
     }
 
@@ -107,7 +115,14 @@ final class TemplateEvaluator
         $others = self::MAX_RECURSION <= $depth ? self::simplify($others) : $others;
         $given = [];
         $signature = '' === $macroName && [] !== $others ? '*:'.implode('|', array_keys($others)).';' : '';
-        foreach ('' === $macroName ? $reads->getVariables() : array_map('strval', array_keys($variables)) as $name) {
+        $names = '' === $macroName ? $reads->getVariables() : [];
+        // `_context` gives all of them
+        $names = array_unique('' !== $macroName || \in_array('_context', $names, true) ? [...$names, ...array_map('strval', array_keys($variables))] : $names);
+        sort($names, \SORT_STRING);
+        foreach ($names as $name) {
+            if ('_context' === $name && !isset($variables[$name])) {
+                continue;
+            }
             $values = $variables[$name] ?? $others;
             $given[$name] = $values = self::MAX_RECURSION <= $depth ? self::simplify($values) : $values;
             if ([] !== $values) {
@@ -201,7 +216,53 @@ final class TemplateEvaluator
         $name = (string) $operation->name;
         switch ($operation->kind) {
             case Operation::VARIABLE:
-                return $this->variables[$name] ?? $this->others;
+                return $this->variables[$name] ?? ('_context' === $name ? self::getArray($this->variables, $this->others) : $this->others);
+
+            case Operation::UNION:
+                return self::join($this->runOperands($operation->operands));
+
+            case Operation::ARRAY:
+                return self::getArray(...$this->getEntries($operation->operands));
+
+            case Operation::CALL:
+                $this->runOperands($operation->operands);
+
+                return null === $operation->callable ? ['*' => null] : $this->getReturnValues($operation->callable);
+
+            case Operation::UNKNOWN:
+                return ['*' => null];
+
+            case Operation::MAP:
+                $array = $this->run($operation->operands[0]);
+                $items = $this->getItems($array);
+                $arrow = $operation->operands[1];
+                if ('reduce' === $name) {
+                    $initial = $this->run($operation->operands[2]);
+                    $returned = self::join([$initial, $this->runArrow($arrow, [$initial, $items, []])]);
+
+                    return self::join([$returned, $this->runArrow($arrow, [$returned, $items, []])]);
+                }
+
+                $returned = $this->runArrow($arrow, 'sort' === $name ? [$items, $items] : [$items, []]);
+
+                return match ($name) {
+                    'filter', 'sort' => $array,
+                    'find' => $items,
+                    default => $returned,
+                };
+
+            case Operation::WITH:
+                $outer = [$this->variables, $this->others];
+                [$this->variables, $this->others] = $this->getEntries(
+                    \array_slice($operation->operands, 1),
+                    $operation->flag ? $this->variables : [],
+                    $operation->flag ? $this->others : [],
+                    true,
+                );
+                $this->run($operation->operands[0]);
+                [$this->variables, $this->others] = $outer;
+
+                return [];
 
             case Operation::ATTRIBUTE:
                 return $this->readAttribute($this->runOperands($operation->operands)[0], $name, $operation->id);
@@ -221,8 +282,13 @@ final class TemplateEvaluator
                 return [];
 
             case Operation::INCLUDE:
-                $arguments = $this->getArguments($operation->operands);
-                self::call($this->codebase, $this->graph, $this->twig, $name, '', [...$operation->flag ? $this->variables : [], ...$arguments], $operation->flag ? $this->others : []);
+                [$variables, $others] = $this->getEntries(
+                    $operation->operands,
+                    $operation->flag ? $this->variables : [],
+                    $operation->flag ? $this->others : [],
+                    true,
+                );
+                self::call($this->codebase, $this->graph, $this->twig, $name, '', $variables, $others);
 
                 return [];
 
@@ -242,13 +308,17 @@ final class TemplateEvaluator
      * Runs $operation with the variables $variables, which then take back their values.
      *
      * @param array<array-key, Values> $variables
+     *
+     * @return Values
      */
-    private function runWith(array $variables, Operation $operation): void
+    private function runWith(array $variables, Operation $operation): array
     {
         $outer = array_intersect_key($this->variables, $variables);
         $this->variables = array_replace($this->variables, $variables);
-        $this->run($operation);
+        $values = $this->run($operation);
         $this->variables = array_replace(array_diff_key($this->variables, $variables), $outer);
+
+        return $values;
     }
 
     /**
@@ -264,8 +334,7 @@ final class TemplateEvaluator
         foreach ($operands as $operand) {
             if (Operation::ARROW === $operand->kind) {
                 $values = self::join($given);
-                $names = array_map(static fn (Operation $parameter): string => (string) $parameter->name, \array_slice($operand->operands, 1));
-                $this->runWith(array_fill_keys($names, self::join([$values, $this->getItems($values)])), $operand->operands[0]);
+                $this->runArrow($operand, array_fill(0, \count($operand->operands) - 1, self::join([$values, $this->getItems($values)])));
             }
         }
 
@@ -273,18 +342,149 @@ final class TemplateEvaluator
     }
 
     /**
-     * @param list<Operation> $operands
+     * @param list<Values> $arguments
      *
-     * @return array<array-key, Values> the values of the ARGUMENT operations $operands, by name
+     * @return Values what the arrow function $arrow gives for $arguments
      */
-    private function getArguments(array $operands): array
+    private function runArrow(Operation $arrow, array $arguments): array
     {
-        $arguments = [];
-        foreach ($operands as $operand) {
-            $arguments[(string) $operand->name] = $this->run($operand->operands[0]);
+        $parameters = [];
+        foreach (\array_slice($arrow->operands, 1) as $position => $parameter) {
+            $parameters[(string) $parameter->name] = $arguments[$position] ?? [];
         }
 
-        return $arguments;
+        return $this->runWith($parameters, $arrow->operands[0]);
+    }
+
+    /**
+     * @param array<array-key, Values> $values
+     * @param Values                   $others
+     *
+     * @return Values
+     */
+    private static function getArray(array $values, array $others): array
+    {
+        $array = new ArrayValue(null, values: $values, others: $others);
+
+        return [$array->id => $array];
+    }
+
+    /**
+     * The values of the array, or of the variables, $values, the others being $others, once given those of the ARGUMENT
+     * and SPREAD operations $operands. If $stringKeysOnly, integer keys (which can't name Twig variables) are ignored.
+     *
+     * @param list<Operation>          $operands
+     * @param array<array-key, Values> $values
+     * @param Values                   $others
+     *
+     * @return array{array<array-key, Values>, Values}
+     */
+    private function getEntries(array $operands, array $values = [], array $others = [], bool $stringKeysOnly = false): array
+    {
+        foreach ($operands as $operand) {
+            // the key of an ARGUMENT, if it is only known when rendering, only reads
+            $value = $this->runOperands($operand->operands)[0];
+            if (Operation::ARGUMENT === $operand->kind && null !== $operand->name) {
+                if (!$stringKeysOnly || !ctype_digit($operand->name)) {
+                    $values[$operand->name] = $value;
+                }
+                continue;
+            }
+
+            // of a SPREAD, the values each array gives its keys, and those of the keys the analysis can't tell
+            $unknown = Operation::SPREAD === $operand->kind ? [] : [$value];
+            $unknownInt = [];
+            foreach (Operation::SPREAD === $operand->kind ? $value : [] as $id => $array) {
+                $known = [];
+                if ($array instanceof ArrayValue && null === $array->type) {
+                    $known = $array->values;
+                    $unknown[] = $array->others;
+                } elseif ($array instanceof ArrayValue && $array->type instanceof TKeyedArray) {
+                    foreach ($array->type->properties as $key => $property) {
+                        $known[$key] = self::join([
+                            self::getValues($this->codebase, [$property], $array->receiver),
+                            $property->possibly_undefined ? $values[$key] ?? $others : [],
+                        ]);
+                    }
+                    $unknown[] = null === $array->type->fallback_params ? [] : self::getValues($this->codebase, [$array->type->fallback_params[1]], $array->receiver);
+                } else {
+                    $unknown[] = $this->getItems([$id => $array]);
+                }
+
+                foreach ($known as $key => $keyValue) {
+                    if (\is_int($key)) {
+                        // its position changes, and it can't overwrite string keys or name a Twig variable
+                        if (!$stringKeysOnly) {
+                            $unknownInt[] = $keyValue;
+                        }
+                    } else {
+                        $values[$key] = 1 === \count($value) ? $keyValue : self::join([$values[$key] ?? $others, $keyValue]);
+                    }
+                }
+            }
+
+            $unknown = self::join($unknown);
+            $unknownInt = self::join($unknownInt);
+            if ([] !== $unknown || [] !== $unknownInt) {
+                foreach ($values as $key => $knownValue) {
+                    $values[$key] = self::join(\is_int($key) ? [$knownValue, $unknown, $unknownInt] : [$knownValue, $unknown]);
+                }
+                $others = self::join([$others, $unknown, $unknownInt]);
+            }
+        }
+
+        return [$values, $others];
+    }
+
+    /**
+     * What the filter, or the function, $twigCallable returns: the objects of the declared return type of its PHP callable, which
+     * can be of any class if it has none.
+     *
+     * @return Values
+     */
+    private function getReturnValues(TwigFilter|TwigFunction $twigCallable): array
+    {
+        $key = $twigCallable::class.' '.$twigCallable->getName();
+        if (isset(self::$returns[$key])) {
+            return self::$returns[$key];
+        }
+
+        $callable = $twigCallable->getCallable();
+        $targets = null === $callable ? [] : Context::getCallableTargets($this->codebase, $callable);
+        if ([] !== $targets) {
+            $types = array_map(static fn (array $target): Union => $target[1]->return_type ?? Type::getMixed(), $targets);
+        } else {
+            $callables = self::getCallMapCallables($callable);
+            $types = null === $callables
+                ? [Type::getMixed()]
+                : array_map(static fn (TCallable $signature): Union => $signature->return_type ?? Type::getMixed(), $callables);
+        }
+
+        return self::$returns[$key] = self::getValues($this->codebase, $types);
+    }
+
+    /**
+     * The call-map signatures of a PHP builtin callable (string name or first-class closure), if any.
+     *
+     * @param callable|array{0: class-string|object, 1: string}|string|null $callable
+     *
+     * @return non-empty-list<TCallable>|null
+     */
+    private static function getCallMapCallables(mixed $callable): ?array
+    {
+        if ($callable instanceof \Closure) {
+            $reflection = new \ReflectionFunction($callable);
+            if (str_contains($reflection->getName(), '{closure') || null !== $reflection->getClosureThis() || null !== $reflection->getClosureScopeClass()) {
+                return null;
+            }
+            $callable = $reflection->getName();
+        }
+
+        if (!\is_string($callable) || '' === $callable || !InternalCallMapHandler::inCallMap($callable)) {
+            return null;
+        }
+
+        return InternalCallMapHandler::getCallablesFromCallMap($callable);
     }
 
     /**
@@ -319,10 +519,11 @@ final class TemplateEvaluator
             }
         }
 
-        $array = new ArrayValue(null, values: $varargs, others: self::join($others));
+        $unpacked = self::join($others);
+        $array = self::getArray(array_map(static fn (array $values): array => self::join([$values, $unpacked]), $varargs), $unpacked);
         $variadicName = $macro->hasAttribute('variadic_name') ? $macro->getAttribute('variadic_name') : null;
         foreach (['varargs', ...\is_string($variadicName) ? [$variadicName] : []] as $name) {
-            $variables[$name] = [] === $varargs && [] === $others ? [] : [$array->id => $array];
+            $variables[$name] = [] === $varargs && [] === $unpacked ? [] : $array;
         }
 
         self::call($this->codebase, $this->graph, $this->twig, $templateName, $macroName, $variables, []);
@@ -354,7 +555,8 @@ final class TemplateEvaluator
             );
         }
 
-        if ([] !== $objects) {
+        // the filter `column` reads an attribute which is not one of the template
+        if ([] !== $objects && '' !== $id) {
             $node = self::getAttributeNode($this->templateName, $id);
             $this->graph->addNode($node);
             foreach ($objects as $object) {
@@ -386,7 +588,7 @@ final class TemplateEvaluator
 
         $type = $array->type;
         if (null === $type) {
-            return self::join([...null === $name ? array_values($array->values) : [$array->values[$name] ?? []], $array->others]);
+            return null === $name ? self::join([...array_values($array->values), $array->others]) : $array->values[$name] ?? $array->others;
         }
 
         $value = match (true) {
