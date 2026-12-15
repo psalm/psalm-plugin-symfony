@@ -91,7 +91,8 @@ final class TemplateReads
         try {
             $tree = $twig->parse($twig->tokenize($twig->getLoader()->getSourceContext($templateName)));
         } catch (Error) {
-            // a template the analysis cannot load or parse: its own analysis reports why
+            // a template the analysis can't find, as the loader has no namespaces, or can't parse, which its own analysis
+            // reports (see TemplateFileAnalyzer::analyze())
             return $reads;
         }
 
