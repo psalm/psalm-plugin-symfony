@@ -380,7 +380,7 @@ final class TemplateReads
         $hasArrow = [] !== array_filter($operands, static fn (Operation $operand): bool => Operation::ARROW === $operand->kind);
         $operands = array_values(array_filter($operands, static fn (Operation $operand): bool => match ($operand->kind) {
             Operation::SEQUENCE => [] !== $operand->operands,
-            Operation::VARIABLE, Operation::UNKNOWN => $hasArrow,
+            Operation::VARIABLE => $hasArrow,
             default => true,
         }));
 
@@ -468,9 +468,7 @@ final class TemplateReads
             return $this->readCall($expression);
         }
 
-        $isTwig = str_starts_with($expression::class, 'Twig\\');
-
-        return $isTwig ? self::getSequence($this->readOperands($expression)) : new Operation(Operation::UNION, [...$this->readOperands($expression), new Operation(Operation::UNKNOWN)]);
+        return self::getSequence($this->readOperands($expression));
     }
 
     private function readCall(FilterExpression|FunctionExpression $expression): Operation
@@ -522,7 +520,7 @@ final class TemplateReads
             'reverse', 'shuffle', 'slice' => $array($item($value)),
             'merge' => new Operation(Operation::ARRAY, array_map(static fn (Operation $operand): Operation => new Operation(Operation::SPREAD, [$operand]), $operands)),
             'batch' => $array($array(...[$item($value), ...null === $fill ? [] : [$fill]])),
-            'map' => $isArrow ? $array(new Operation(Operation::MAP, [$value, $argument], $name)) : $array(new Operation(Operation::UNION, [...$operands, new Operation(Operation::UNKNOWN)])),
+            'map' => $isArrow ? $array(new Operation(Operation::MAP, [$value, $argument], $name)) : self::getSequence($operands),
             'reduce' => $isArrow
                 ? new Operation(Operation::MAP, [$value, $argument, $arguments['initial'] ?? $arguments['1'] ?? self::getSequence([])], $name)
                 : $call,

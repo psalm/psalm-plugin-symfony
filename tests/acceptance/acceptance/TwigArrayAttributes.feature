@@ -116,7 +116,6 @@ Feature: Twig objects held by arrays
       | [$user]                           | data.0.name                   |
       | [$user]                           | data[0].name                  |
       | users()                           | data.admin.name               |
-      | unshaped()                        | data.admin.name               |
       | ['a' => ['b' => $user]]           | data.a.b.name                 |
 
   Scenario: A tainted property of an object held by a key of an array parameter is displayed with autoescaping on

@@ -63,9 +63,6 @@ final class Operation
     /** evaluates its first operand with the variables of the template (if $flag), and those the other ones give like to an INCLUDE */
     public const WITH = 15;
 
-    /** gives a value the analysis can't tell */
-    public const UNKNOWN = 16;
-
     /**
      * @param self::*    $kind
      * @param list<self> $operands

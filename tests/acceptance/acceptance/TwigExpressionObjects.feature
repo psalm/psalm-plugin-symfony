@@ -372,7 +372,6 @@ Feature: Twig objects of expressions
       | {{ (value\|app_user).name\|raw }}                                                      |
       | {{ app_user().name\|raw }}                                                             |
       | {{ (value\|app_users).first.name\|raw }}                                               |
-      | {{ (value\|app_unknown).name\|raw }}                                                   |
       | {% macro show(given) %}{{ given.name\|raw }}{% endmacro %}{{ _self.show(app_user()) }} |
 
   Scenario Outline: A property of an object a filter gives is not that of another class
@@ -421,6 +420,7 @@ Feature: Twig objects of expressions
       | template                                 |
       | {{ (value\|app_title).name\|raw }}       |
       | {{ (value\|app_users).other.name\|raw }} |
+      | {{ (value\|app_unknown).name\|raw }}     |
       | {{ (value\|app_text).name\|raw }}        |
       | {{ (value\|app_user).id\|raw }}          |
 
