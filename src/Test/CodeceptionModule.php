@@ -245,6 +245,28 @@ XML;
         Assert::assertStringContainsString(trim((string) $code), (string) file_get_contents($files[0]));
     }
 
+    /**
+     * @Then I see the :type issue at line :line of :filename
+     */
+    public function seeTheIssueAtLine(string $type, string $line, string $filename): void
+    {
+        $cli = $this->getModule('Cli');
+        if (!$cli instanceof Cli) {
+            throw new ModuleRequireException($this, 'Needs "Cli" module');
+        }
+
+        /** @var list<array{type: string, file_path: string, line_from: int}> $issues */
+        $issues = json_decode($cli->output, true, flags: JSON_THROW_ON_ERROR);
+        $lines = [];
+        foreach ($issues as $issue) {
+            if ($issue['type'] === $type && str_ends_with($issue['file_path'], DIRECTORY_SEPARATOR.$filename)) {
+                $lines[] = $issue['line_from'];
+            }
+        }
+
+        Assert::assertSame([(int) $line], $lines);
+    }
+
     private function getPsalmModule(): Module
     {
         $psalmModule = $this->getModule(Module::class);

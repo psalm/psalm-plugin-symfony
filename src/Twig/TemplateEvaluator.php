@@ -110,16 +110,17 @@ final class TemplateEvaluator
         $reads = TemplateReads::get($twig, $templateName);
         $callee = $templateName.'#'.$macroName;
         $depth = self::$depths[$callee] ?? 0;
+        $others = self::MAX_RECURSION <= $depth ? self::simplify($others) : $others;
         $given = [];
-        $signature = '';
+        $signature = '' === $macroName && [] !== $others ? '*:'.implode('|', array_keys($others)).';' : '';
         $names = '' === $macroName ? $reads->getVariables() : [];
         // `_context` gives all of them
-        $names = '' !== $macroName || \in_array('_context', $names, true) ? [...$names, ...array_map('strval', array_keys($variables))] : $names;
-        foreach (array_unique($names) as $name) {
+        $names = array_unique('' !== $macroName || \in_array('_context', $names, true) ? [...$names, ...array_map('strval', array_keys($variables))] : $names);
+        sort($names, \SORT_STRING);
+        foreach ($names as $name) {
             if ('_context' === $name && !isset($variables[$name])) {
                 continue;
             }
-
             $values = $variables[$name] ?? $others;
             $given[$name] = $values = self::MAX_RECURSION <= $depth ? self::simplify($values) : $values;
             if ([] !== $values) {
@@ -154,6 +155,8 @@ final class TemplateEvaluator
             $simple[strtolower($value->value)] = new TNamedObject($value->value);
         }
 
+        ksort($simple, \SORT_STRING);
+
         return $simple;
     }
 
@@ -180,6 +183,8 @@ final class TemplateEvaluator
             }
         }
 
+        ksort($values, \SORT_STRING);
+
         return $values;
     }
 
@@ -193,10 +198,12 @@ final class TemplateEvaluator
     private static function join(array $values): array
     {
         $joined = array_replace([], ...$values);
+        if (\array_key_exists('*', $joined)) {
+            $joined = array_filter($joined, static fn (TNamedObject|ArrayValue|null $value): bool => !$value instanceof TNamedObject);
+        }
+        ksort($joined, \SORT_STRING);
 
-        return \array_key_exists('*', $joined)
-            ? array_filter($joined, static fn (TNamedObject|ArrayValue|null $value): bool => !$value instanceof TNamedObject)
-            : $joined;
+        return $joined;
     }
 
     /**

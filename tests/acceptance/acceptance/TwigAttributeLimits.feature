@@ -384,3 +384,59 @@ Feature: Chains of attributes of Twig objects
       | TaintedHtml           | Detected tainted HTML                      |
       | TaintedTextWithQuotes | Detected tainted text with possible quotes |
     And I see no other errors
+
+  Scenario: The else branch of a loop keeps the outer variable
+    Given I have the following code
+      """
+      echo twig()->render('index.html.twig', ['user' => $user, 'items' => ['safe']]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {% set item = user %}{% for item in items %}{{ item }}{% else %}{{ item.name|raw }}{% endfor %}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+  Scenario: The else branch of a loop does not see the loop variable
+    Given I have the following code
+      """
+      echo twig()->render('index.html.twig', ['title' => new Title(), 'users' => [$user]]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {% set item = title %}{% for item in users %}{% else %}{{ item.name|raw }}{% endfor %}
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+  Scenario: An attribute expression passed as arguments to attribute() is evaluated
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class ArgsHolder
+      {
+          /** @return list<string> */
+          public function getArgs(): array { return [untrusted()]; }
+      }
+      /** @psalm-api */
+      final class Echoer
+      {
+          public function run(string $value): string { return $value; }
+      }
+
+      echo twig()->render('index.html.twig', ['echoer' => new Echoer(), 'holder' => new ArgsHolder()]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {{ attribute(echoer, 'run', holder.args)|raw }}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors

@@ -159,6 +159,18 @@ To leverage the real Twig file analyzer, you have to configure a checker and a s
 
 Without the scanner, Psalm also parses the templates as PHP, and reports parse errors for those containing `<?php`.
 
+A template the analyzer can't parse, like one using a filter, a function or a tag it doesn't know, isn't analyzed, and raises an `UnanalyzedTwigTemplate` issue.
+This usually means that the plugin doesn't know the Twig extensions of the application: [configure `containerXml`](#configuration).
+To keep the issue from failing the analysis:
+
+```xml
+<issueHandlers>
+    <PluginIssue name="UnanalyzedTwigTemplate" errorLevel="info"/>
+</issueHandlers>
+```
+
+A template rendered, included or extended by a name the analyzer can't find, like those of a Twig namespace (`@App/page.html.twig`), raises no issue: the variables it is given aren't followed into it.
+
 The analyzer follows the calls of `Twig\Environment::render()`, `AbstractController::render()` and `AbstractController::renderView()`, and of the methods overriding them.
 If your application renders templates through methods of its own, add them to the plugin configuration with the arguments (counted from 0, by default 0 and 1) naming the template and giving its variables.
 The calls of the methods overriding them, and of those of the classes implementing them when they are of an interface, are followed as well:

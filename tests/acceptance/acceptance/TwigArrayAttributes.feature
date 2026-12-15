@@ -578,3 +578,19 @@ Feature: Twig objects held by arrays
       | title, title, user             | varargs[0].name    |
       | title, extra=title, other=user | varargs.extra.name |
       | title, user                    | first.name         |
+
+  Scenario: A tainted property of an item of an array argument a macro has no parameter for is displayed in a loop with only the raw filter
+    Given I have the following code
+      """
+      echo twig()->render('index.html.twig', ['users' => [$user], 'title' => 'safe']);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {% macro show(first) %}{% for item in varargs[0] %}{{ item.name|raw }}{% endfor %}{% endmacro %}{{ _self.show(title, users) }}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors

@@ -96,7 +96,8 @@ final class TemplateReads
         try {
             $tree = $twig->parse($twig->tokenize($twig->getLoader()->getSourceContext($templateName)));
         } catch (Error) {
-            // a template the analysis cannot load or parse: its own analysis reports why
+            // a template the analysis can't find, as the loader has no namespaces, or can't parse, which its own analysis
+            // reports (see TemplateFileAnalyzer::analyze())
             return $reads;
         }
 
@@ -265,18 +266,18 @@ final class TemplateReads
         if ($node instanceof ForNode) {
             $sequence = $this->read($node->getNode('seq'));
             ++$this->conditionalDepth;
-            $body = new Operation(Operation::SEQUENCE, array_map(
-                fn (string $name): Operation => $this->read($node->getNode($name)),
-                array_values(array_filter(['body', 'else'], $node->hasNode(...))),
-            ));
+            $body = $this->read($node->getNode('body'));
+            $else = $node->hasNode('else') ? $this->read($node->getNode('else')) : null;
             --$this->conditionalDepth;
 
-            return new Operation(
+            $loop = new Operation(
                 Operation::LOOP,
                 [new Operation(Operation::ITEMS, [$sequence]), $body],
                 (string) $node->getNode('value_target')->getAttribute('name'),
                 (string) $node->getNode('key_target')->getAttribute('name'),
             );
+
+            return null === $else ? $loop : self::getSequence([$loop, $else]);
         }
 
         if ($node instanceof IfNode) {
@@ -347,7 +348,7 @@ final class TemplateReads
     {
         $operands = [];
         foreach ($node as $name => $child) {
-            if ('arguments' === $name) {
+            if ('arguments' === $name && ($child instanceof ArrayExpression || Node::class === $child::class)) {
                 $operands = [...$operands, ...$this->readOperands($child)];
                 continue;
             }
@@ -531,16 +532,19 @@ final class TemplateReads
     {
         $arguments = $call->getNode('arguments');
         $operands = [];
+        $isSpread = false;
         foreach ($arguments instanceof ArrayExpression ? $arguments->getKeyValuePairs() : [] as ['key' => $key, 'value' => $value]) {
-            if (!$value instanceof SpreadUnary) {
+            // Twig < 3.17 marks the value rather than wrapping it
+            if (!$value instanceof SpreadUnary && (!$value->hasAttribute('spread') || true !== $value->getAttribute('spread'))) {
                 // Twig >= 3.15 gives positions as local variables
                 $name = (string) ($key instanceof ConstantExpression ? $key->getAttribute('value') : $key->getAttribute('name'));
-                $operands[] = new Operation(Operation::ARGUMENT, [$this->read($value)], $name);
+                $operands[] = new Operation(Operation::ARGUMENT, [$this->read($value)], $isSpread && ctype_digit($name) ? null : $name);
                 continue;
             }
 
+            $isSpread = true;
             // the items of an array unpacked into the arguments are arguments
-            $array = $value->getNode('node');
+            $array = $value instanceof SpreadUnary ? $value->getNode('node') : $value;
             $items = $array instanceof ArrayExpression
                 ? array_map($this->read(...), array_column($array->getKeyValuePairs(), 'value'))
                 : [new Operation(Operation::ITEMS, [$this->read($array)])];
