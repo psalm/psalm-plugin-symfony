@@ -30,7 +30,9 @@ use Psalm\Storage\FunctionLikeStorage;
 use Psalm\Storage\MethodStorage;
 use Psalm\Type;
 use Psalm\Type\Atomic\TArray;
+use Psalm\Type\Atomic\TClassStringMap;
 use Psalm\Type\Atomic\TConditional;
+use Psalm\Type\Atomic\TIterable;
 use Psalm\Type\Atomic\TKeyedArray;
 use Psalm\Type\Atomic\TLiteralString;
 use Psalm\Type\Atomic\TNamedObject;
@@ -2262,7 +2264,8 @@ final class Context
         foreach (ObjectAttributes::getAtomics($codebase, $context) as $atomic) {
             [$keyed, $others] = match (true) {
                 $atomic instanceof TKeyedArray => [$atomic->properties, $atomic->fallback_params[1] ?? null],
-                $atomic instanceof TArray => [[], $atomic->type_params[1]],
+                $atomic instanceof TArray || $atomic instanceof TIterable => [[], $atomic->type_params[1]],
+                $atomic instanceof TClassStringMap => [[], $atomic->value_param],
                 ObjectAttributes::mayBeObject($atomic) => [[], Type::getMixed()],
                 default => [[], null],
             };

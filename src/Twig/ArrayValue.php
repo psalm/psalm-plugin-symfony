@@ -37,9 +37,11 @@ final class ArrayValue
             return;
         }
 
+        $keys = array_keys($values);
+        sort($keys, \SORT_STRING);
         $id = '';
-        foreach ($values as $key => $value) {
-            $id .= addcslashes((string) $key, '\\:,[]').':'.implode('|', array_keys($value)).',';
+        foreach ($keys as $key) {
+            $id .= addcslashes((string) $key, '\\:,[]').':'.implode('|', array_keys($values[$key])).',';
         }
         $this->id = '['.$id.implode('|', array_keys($others)).']';
     }
