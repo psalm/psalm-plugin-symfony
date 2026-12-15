@@ -8,7 +8,6 @@ use Psalm\Codebase;
 use Psalm\Internal\Codebase\InternalCallMapHandler;
 use Psalm\Internal\Codebase\TaintFlowGraph;
 use Psalm\Internal\DataFlow\DataFlowNode;
-use Psalm\Type;
 use Psalm\Type\Atomic\TArray;
 use Psalm\Type\Atomic\TCallable;
 use Psalm\Type\Atomic\TClassStringMap;
@@ -25,18 +24,16 @@ use Twig\TwigFunction;
  * gives for it from the objects it reads it of (see ObjectAttributes). The templates it displays and the macros it calls
  * are evaluated with what it gives them, once for the same types.
  *
- * Only the objects of a value, and the arrays they can be in, matter. An object of null is of a class the analysis can't
- * tell, and stands for all the others.
+ * Only the objects of known classes, and the arrays they can be in, matter.
  *
- * @psalm-type Values = array<string, TNamedObject|ArrayValue|null> what a value can be, by what tells it from the others
+ * @psalm-type Values = array<string, TNamedObject|ArrayValue> what a value can be, by what tells it from the others
  */
 final class TemplateEvaluator
 {
     /**
      * The most calls of a template or of a macro by itself, each with other types than the one before, which are given
      * the arrays and the type arguments of the objects they are called with: a call giving itself an array of what it is
-     * given would never end. The arrays given to the deeper ones are of an unknown type, so that none of their taints is
-     * lost, and their objects only keep their class.
+     * given would never end. Arrays are not followed further beyond this depth, and objects only keep their class.
      */
     public const MAX_RECURSION = 8;
 
@@ -151,10 +148,9 @@ final class TemplateEvaluator
     {
         $simple = [];
         foreach ($values as $value) {
-            if (!$value instanceof TNamedObject) {
-                return ['*' => null];
+            if ($value instanceof TNamedObject) {
+                $simple[strtolower($value->value)] = new TNamedObject($value->value);
             }
-            $simple[strtolower($value->value)] = new TNamedObject($value->value);
         }
 
         ksort($simple, \SORT_STRING);
@@ -173,7 +169,7 @@ final class TemplateEvaluator
     {
         $values = [];
         foreach (ObjectAttributes::getObjects($codebase, $types, $receiver) as $object) {
-            $values[null === $object ? '*' : strtolower($object->getId())] = $object;
+            $values[strtolower($object->getId())] = $object;
         }
 
         foreach ($types as $type) {
@@ -200,9 +196,6 @@ final class TemplateEvaluator
     private static function join(array $values): array
     {
         $joined = array_replace([], ...$values);
-        if (\array_key_exists('*', $joined)) {
-            $joined = array_filter($joined, static fn (TNamedObject|ArrayValue|null $value): bool => !$value instanceof TNamedObject);
-        }
         ksort($joined, \SORT_STRING);
 
         return $joined;
@@ -227,10 +220,7 @@ final class TemplateEvaluator
             case Operation::CALL:
                 $this->runOperands($operation->operands);
 
-                return null === $operation->callable ? ['*' => null] : $this->getReturnValues($operation->callable);
-
-            case Operation::UNKNOWN:
-                return ['*' => null];
+                return null === $operation->callable ? [] : $this->getReturnValues($operation->callable);
 
             case Operation::MAP:
                 $array = $this->run($operation->operands[0]);
@@ -451,13 +441,19 @@ final class TemplateEvaluator
 
         $callable = $twigCallable->getCallable();
         $targets = null === $callable ? [] : Context::getCallableTargets($this->codebase, $callable);
+        $types = [];
         if ([] !== $targets) {
-            $types = array_map(static fn (array $target): Union => $target[1]->return_type ?? Type::getMixed(), $targets);
+            foreach ($targets as [, $storage]) {
+                if (null !== $storage->return_type) {
+                    $types[] = $storage->return_type;
+                }
+            }
         } else {
-            $callables = self::getCallMapCallables($callable);
-            $types = null === $callables
-                ? [Type::getMixed()]
-                : array_map(static fn (TCallable $signature): Union => $signature->return_type ?? Type::getMixed(), $callables);
+            foreach (self::getCallMapCallables($callable) ?? [] as $signature) {
+                if (null !== $signature->return_type) {
+                    $types[] = $signature->return_type;
+                }
+            }
         }
 
         return self::$returns[$key] = self::getValues($this->codebase, $types);
@@ -548,7 +544,7 @@ final class TemplateEvaluator
             }
 
             $objects[] = $value;
-            $values[] = null === $value ? ['*' => null] : self::$attributes[$type.' '.$attribute] ??= self::getValues(
+            $values[] = self::$attributes[$type.' '.$attribute] ??= self::getValues(
                 $this->codebase,
                 ObjectAttributes::getAttributeTypes($this->codebase, $this->graph, $value, $attribute),
                 $value,
@@ -620,7 +616,7 @@ final class TemplateEvaluator
             }
 
             $type = $value instanceof ArrayValue ? $value->type : $value;
-            $items[] = null === $type ? ['*' => null] : self::getValues(
+            $items[] = self::getValues(
                 $this->codebase,
                 ObjectAttributes::getItemTypes($this->codebase, new Union([$type])),
                 $value instanceof ArrayValue ? $value->receiver : $value,

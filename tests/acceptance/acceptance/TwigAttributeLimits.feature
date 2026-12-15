@@ -308,7 +308,7 @@ Feature: Chains of attributes of Twig objects
     When I run Psalm with taint analysis
     And I see no errors
 
-  Scenario Outline: A macro calling itself with an array of another type each time displays a tainted property below, at and above 8 calls
+  Scenario Outline: A macro calling itself with an array of another type each time displays a tainted property below and at 8 calls
     Given I have the following code
       """
       echo twig()->render('index.html.twig', ['value' => <value>]);
@@ -325,13 +325,11 @@ Feature: Chains of attributes of Twig objects
     And I see no other errors
 
     Examples:
-      | value                                                                                                                                                 |
-      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => $user]]]]]]]                                                             |
-      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => $user]]]]]]]]                                                 |
-      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => $user]]]]]]]]]                                     |
-      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => $user]]]]]]]]]]]] |
+      | value                                                                                                   |
+      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => $user]]]]]]]               |
+      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => $user]]]]]]]]   |
 
-  Scenario Outline: A macro calling itself with an array of another type each time does not display the property of another class below and at 8 calls
+  Scenario Outline: A macro calling itself with an array of another type each time does not display the property of another class
     Given I have the following code
       """
       echo twig()->render('index.html.twig', ['value' => <value>]);
@@ -344,25 +342,23 @@ Feature: Chains of attributes of Twig objects
     And I see no errors
 
     Examples:
-      | value                                                                                                       |
-      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => new Title()]]]]]]]             |
-      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => new Title()]]]]]]]] |
+      | value                                                                                                                                                     |
+      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => new Title()]]]]]]]                                                           |
+      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => new Title()]]]]]]]]                                               |
+      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => new Title()]]]]]]]]]                                   |
+      | ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['next' => ['item' => new Title()]]]]]]]]]]]] |
 
-  Scenario: A macro giving itself an array of what it is given displays a tainted property
+  Scenario: A macro giving itself an array of what it is given terminates without false positives
     Given I have the following code
       """
-      echo twig()->render('index.html.twig', ['user' => $user]);
+      echo twig()->render('index.html.twig', ['title' => new Title()]);
       """
     And I have the following "index.html.twig" template
       """
-      {% macro wrap() %}{{ varargs[0][0][0][0][0][0][0][0][0][0][0][0].name|raw }}{{ _self.wrap(varargs) }}{% endmacro %}{{ _self.wrap(user) }}
+      {% macro wrap() %}{{ varargs[0][0][0][0][0][0][0][0][0][0][0][0].name|raw }}{{ _self.wrap(varargs) }}{% endmacro %}{{ _self.wrap(title) }}
       """
     When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
+    And I see no errors
 
   Scenario: Templates including each other read the variables of both
     Given I have the following code

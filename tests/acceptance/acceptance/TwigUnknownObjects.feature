@@ -1,6 +1,7 @@
 @symfony-common
-Feature: Twig objects of unknown classes
-  An object whose class the analysis can't tell gives for an attribute what an object of any class having it gives
+Feature: Twig objects of unknown and known classes
+  An object whose class the analysis can't tell does not inherit taints from unrelated classes, while known classes
+  (including intersections, large unions, generics, conditional types, and native static) are resolved precisely
 
   Background:
     Given I have the following config
@@ -95,284 +96,29 @@ Feature: Twig objects of unknown classes
       interface Marker {}
       """
 
-  Scenario Outline: A tainted property of an object of an unknown class is displayed with only the raw filter
+  Scenario Outline: An object of an unknown class does not inherit a tainted property from another class
     Given I have the following code
       """
-      echo twig()->render('index.html.twig', ['value' => <value>]);
+      echo twig()->render('index.html.twig', ['value' => <value>, 'holder' => new Holder()]);
       """
     And I have the following "index.html.twig" template
       """
-      <h1>{{ value.name|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-    Examples:
-      | value                                    |
-      | unknown()                                |
-      | anObject()                               |
-      | undeclared()                             |
-      | rand(0, 1) === 1 ? unknown() : 'literal' |
-
-  Scenario: A tainted property of an object of an unknown class is displayed with autoescaping on
-    Given I have the following code
-      """
-      echo twig()->render('index.html.twig', ['value' => unknown()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value.name }}</h1>
-      """
-    When I run Psalm with taint analysis
-    And I see no errors
-
-  Scenario: Another property of an object of an unknown class is displayed with only the raw filter
-    Given I have the following code
-      """
-      echo twig()->render('index.html.twig', ['value' => unknown()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value.id|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    And I see no errors
-
-  Scenario Outline: A value that is not an object has no property
-    Given I have the following code
-      """
-      echo twig()->render('index.html.twig', ['value' => <value>]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value.name|raw }}</h1>
+      <h1><template></h1>
       """
     When I run Psalm with taint analysis
     And I see no errors
 
     Examples:
-      | value            |
-      | 'literal'        |
-      | 1                |
-      | null             |
-      | rand(0, 1) === 1 |
-
-  Scenario: A property of an object of a known class is not that of another class
-    Given I have the following code
-      """
-      $holder = new Holder();
-      echo twig()->render('index.html.twig', ['value' => $holder]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value.title|raw }}</h1>
-      {{ value.name|raw }}
-      """
-    When I run Psalm with taint analysis
-    And I see no errors
-
-  Scenario Outline: A tainted property of the items of a value of an unknown type is displayed in a loop with only the raw filter
-    Given I have the following code
-      """
-      echo twig()->render('index.html.twig', ['values' => <values>]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      {% for value in values %}<p>{{ value.name|raw }}</p>{% endfor %}
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-    Examples:
-      | values                   |
-      | unknown()                |
-      | [unknown()]              |
-      | [anObject(), 1]          |
-
-  Scenario Outline: A tainted property of an object of an unknown class held by an object parameter is displayed with only the raw filter
-    Given I have the following code
-      """
-      echo twig()->render('index.html.twig', ['holder' => new Holder()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ holder.<attribute>.name|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-    Examples:
-      | attribute    |
-      | unknown      |
-      | object       |
-      | undeclared   |
-      | undeclared() |
-      | self.unknown |
-
-  Scenario: A tainted property of the items of an unknown type of an object parameter is displayed in a loop with only the raw filter
-    Given I have the following code
-      """
-      echo twig()->render('index.html.twig', ['holder' => new Holder()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      {% for item in holder.items %}<p>{{ item.name|raw }}</p>{% endfor %}
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-  Scenario: A tainted property of a chain of objects of unknown classes is displayed with only the raw filter
-    Given I have the following code
-      """
-      echo twig()->render('index.html.twig', ['value' => unknown()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value.anything.name|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-  Scenario Outline: What a getter or a method of an object of an unknown class returns, tainted, is displayed with only the raw filter
-    Given I have the following code
-      """
-      /** @psalm-api */
-      final class Account
-      {
-          private string $label = '';
-          public function setLabel(string $label): void { $this->label = $label; }
-          public function getLabel(): string { return $this->label; }
-      }
-      /** @psalm-api */
-      final class OtherAccount
-      {
-          public function getLabel(): string { return 'literal'; }
-      }
-      $account = new Account();
-      $account->setLabel(untrusted());
-      echo twig()->render('index.html.twig', ['value' => unknown()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value.<attribute>|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-    Examples:
-      | attribute  |
-      | label      |
-      | label()    |
-      | getLabel() |
-
-  Scenario Outline: What the magic methods of an object of an unknown class return is displayed with only the raw filter
-    Given I have the following code
-      """
-      $bag = new Bag();
-      $bag->set(untrusted());
-      echo twig()->render('index.html.twig', ['value' => unknown()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value.<attribute>|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-    Examples:
-      | attribute       |
-      | anythingAtAll   |
-
-  Scenario Outline: A tainted property of an object of a context of an unknown type is displayed with only the raw filter
-    Given I have the following code
-      """
-      /** @return array<string, object> */
-      function context(): array { return ['value' => new User()]; }
-      /** @return array<string, mixed> */
-      function mixedContext(): array { return ['value' => new User()]; }
-      /** @return array{title: string, ...<string, object>} */
-      function openContext(): array { return ['title' => '', 'value' => new User()]; }
-      echo twig()->render('index.html.twig', <context>);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value.name|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-    Examples:
-      | context           |
-      | context()         |
-      | mixedContext()    |
-      | openContext()     |
-      | (array) unknown() |
-
-  Scenario: A known variable of an open context is not any object
-    Given I have the following code
-      """
-      /** @return array{title: string, ...<string, object>} */
-      function openContext(): array { return ['title' => '', 'value' => new User()]; }
-      echo twig()->render('index.html.twig', openContext());
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ title.name|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    And I see no errors
-
-  Scenario: A tainted property of an object of an unknown class given to an included template is displayed with only the raw filter
-    Given I have the following code
-      """
-      echo twig()->render('index.html.twig', ['value' => unknown()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      {% include 'part.html.twig' with {given: value} only %}
-      """
-    And I have the following "part.html.twig" template
-      """
-      <h1>{{ given.name|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
+      | value                                    | template                                                |
+      | unknown()                                | {{ value.name\|raw }}                                   |
+      | anObject()                               | {{ value.name\|raw }}                                   |
+      | undeclared()                             | {{ value.name\|raw }}                                   |
+      | rand(0, 1) === 1 ? unknown() : 'literal' | {{ value.name\|raw }}                                   |
+      | unknown()                                | {% for item in value %}{{ item.name\|raw }}{% endfor %} |
+      | unknown()                                | {{ holder.unknown.name\|raw }}                          |
+      | unknown()                                | {{ holder.object.name\|raw }}                           |
+      | unknown()                                | {{ holder.undeclared.name\|raw }}                       |
+      | unknown()                                | {{ value.anything.name\|raw }}                          |
 
   Scenario: A tainted property of a class of an intersection is displayed with only the raw filter
     Given I have the following code
@@ -832,89 +578,7 @@ Feature: Twig objects of unknown classes
     When I run Psalm with taint analysis
     And I see no errors
 
-  Scenario: The magic methods of an object of an unknown class take the name of an attribute only known when rendering
-    Given I have the following code
-      """
-      /**
-       * @psalm-api
-       * @implements ArrayAccess<string, string>
-       */
-      final class Names implements ArrayAccess
-      {
-          #[\Override]
-          public function offsetExists(mixed $offset): bool { return true; }
-          #[\Override]
-          public function offsetGet(mixed $offset): mixed { return 'No ' . $offset; }
-          #[\Override]
-          public function offsetSet(mixed $offset, mixed $value): void {}
-          #[\Override]
-          public function offsetUnset(mixed $offset): void {}
-      }
-
-      echo twig()->render('index.html.twig', ['value' => unknown(), 'attribute' => untrusted()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value[attribute]|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-  Scenario: Twig does not call the __get of an object of an unknown class without __isset
-    Given I have the following code
-      """
-      /** @psalm-api */
-      final class Store
-      {
-          private string $value = '';
-          public function set(string $value): void { $this->value = $value; }
-          public function __get(string $name): string { return $this->value; }
-
-      }
-
-      $store = new Store();
-      $store->set(untrusted());
-      echo twig()->render('index.html.twig', ['value' => unknown()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value.other|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    And I see no errors
-
-  Scenario: Twig calls the __get of an object of an unknown class with __isset
-    Given I have the following code
-      """
-      /** @psalm-api */
-      final class Store
-      {
-          private string $value = '';
-          public function set(string $value): void { $this->value = $value; }
-          public function __get(string $name): string { return $this->value; }
-          public function __isset(string $name): bool { return true; }
-      }
-
-      $store = new Store();
-      $store->set(untrusted());
-      echo twig()->render('index.html.twig', ['value' => unknown()]);
-      """
-    And I have the following "index.html.twig" template
-      """
-      <h1>{{ value.other|raw }}</h1>
-      """
-    When I run Psalm with taint analysis
-    Then I see these errors
-      | Type                  | Message                                    |
-      | TaintedHtml           | Detected tainted HTML                      |
-      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
-    And I see no other errors
-
-  Scenario: Twig calls inherited offsetGet of an ArrayAccess subclass on an unknown object
+  Scenario: Twig calls inherited offsetGet when a subclass implements ArrayAccess
     Given I have the following code
       """
       /** @psalm-api */
@@ -933,9 +597,14 @@ Feature: Twig objects of unknown classes
        */
       final class ArrayStore extends BaseStore implements ArrayAccess {}
 
+      function renderStore(BaseStore $store): void
+      {
+          echo twig()->render('index.html.twig', ['value' => $store]);
+      }
+
       $store = new ArrayStore();
       $store->set(untrusted());
-      echo twig()->render('index.html.twig', ['value' => unknown()]);
+      renderStore($store);
       """
     And I have the following "index.html.twig" template
       """

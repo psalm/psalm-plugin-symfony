@@ -2333,7 +2333,6 @@ final class Context
                 $atomic instanceof TKeyedArray => [$atomic->properties, $atomic->fallback_params[1] ?? null],
                 $atomic instanceof TArray || $atomic instanceof TIterable => [[], $atomic->type_params[1]],
                 $atomic instanceof TClassStringMap => [[], $atomic->value_param],
-                ObjectAttributes::mayBeObject($atomic) => [[], Type::getMixed()],
                 default => [[], null],
             };
             TemplateEvaluator::evaluate($codebase, $codebase->taint_flow_graph, TemplateFileAnalyzer::getEnvironment($codebase), $templateName, $keyed, $others);
