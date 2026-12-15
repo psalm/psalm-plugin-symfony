@@ -188,9 +188,10 @@ final class ConsoleHandler implements AfterMethodCallAnalysisInterface
         }
 
         $modeOption = $normalizedParams['mode'];
-        if ($modeOption) {
+        $types = $statements_source->getNodeTypeProvider();
+        if ($modeOption && !$types->getType($modeOption->value)?->isNull()) {
             try {
-                $mode = self::getModeValue($modeOption->value, $event->getStatementsSource()->getNodeTypeProvider());
+                $mode = self::getModeValue($modeOption->value, $types);
             } catch (InvalidConsoleModeException $e) {
                 self::reportInvalidMode(
                     $event,
@@ -203,7 +204,7 @@ final class ConsoleHandler implements AfterMethodCallAnalysisInterface
                 return;
             }
         } else {
-            $mode = InputOption::VALUE_OPTIONAL;
+            $mode = InputOption::VALUE_NONE;
         }
 
         $returnTypes = new MutableUnion([new TString(), new TNull()]);
@@ -227,7 +228,12 @@ final class ConsoleHandler implements AfterMethodCallAnalysisInterface
             }
         }
 
-        if ($mode & InputOption::VALUE_NONE) {
+        if (($mode & InputOption::VALUE_NEGATABLE) && !($mode & (InputOption::VALUE_REQUIRED | InputOption::VALUE_OPTIONAL))) {
+            $returnTypes = new MutableUnion([new TBool()]);
+            if (!$defaultParam || !$types->getType($defaultParam->value)?->isBool()) {
+                $returnTypes->addType(new TNull());
+            }
+        } elseif ($mode & InputOption::VALUE_NONE) {
             $returnTypes = new MutableUnion([new TBool()]);
         }
 

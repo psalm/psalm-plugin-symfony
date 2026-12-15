@@ -32,6 +32,44 @@ Feature: ConsoleOption
       | InvalidConsoleOptionValue   | Use Symfony\Component\Console\Input\InputOption constants   |
     And I see no other errors
 
+  Scenario: Inferring option types for null and negatable modes
+    Given I have the following code
+      """
+      final class MyCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->addOption('negatable', null, InputOption::VALUE_NEGATABLE);
+          $this->addOption('negatable_default', null, InputOption::VALUE_NEGATABLE, '', false);
+          $this->addOption('null_mode', null, null);
+          $this->addOption('omitted_mode');
+        }
+
+        #[\Override]
+        public function execute(InputInterface $input, OutputInterface $output): int
+        {
+          /** @psalm-trace $negatable */
+          $negatable = $input->getOption('negatable');
+          /** @psalm-trace $negatableDefault */
+          $negatableDefault = $input->getOption('negatable_default');
+          /** @psalm-trace $nullMode */
+          $nullMode = $input->getOption('null_mode');
+          /** @psalm-trace $omittedMode */
+          $omittedMode = $input->getOption('omitted_mode');
+          return 0;
+        }
+      }
+      """
+    When I run Psalm
+    Then I see these errors
+      | Type  | Message                   |
+      | Trace | $negatable: bool\|null    |
+      | Trace | $negatableDefault: bool   |
+      | Trace | $nullMode: bool           |
+      | Trace | $omittedMode: bool        |
+    And I see no other errors
+
   Scenario: Asserting options return types have inferred (without error)
     Given I have the following code
       """
@@ -280,7 +318,6 @@ Feature: ConsoleOption
         #[\Override]
         public function configure(): void
         {
-          $this->addOption('optional_string1');
           $this->addOption('optional_string2', null, InputOption::VALUE_OPTIONAL);
           $this->addOption('required_string3', null, InputOption::VALUE_REQUIRED);
           $this->addOption('optional_array', null, InputOption::VALUE_OPTIONAL | InputOption::VALUE_IS_ARRAY);
@@ -289,9 +326,6 @@ Feature: ConsoleOption
         #[\Override]
         public function execute(InputInterface $input, OutputInterface $output): int
         {
-          $string1 = $input->getOption('optional_string1');
-          $output->writeLn(sprintf('%s', $string1));
-
           $string2 = $input->getOption('optional_string2');
           $output->writeLn(sprintf('%s', $string2));
 
@@ -310,7 +344,6 @@ Feature: ConsoleOption
     When I run Psalm
     Then I see these errors
       | Type                 | Message                                                            |
-      | PossiblyNullArgument | Argument 2 of sprintf cannot be null, possibly null value provided |
       | PossiblyNullArgument | Argument 2 of sprintf cannot be null, possibly null value provided |
       | PossiblyNullArgument | Argument 2 of sprintf cannot be null, possibly null value provided |
       | PossiblyNullArgument | Argument 2 of sprintf cannot be null, possibly null value provided |
