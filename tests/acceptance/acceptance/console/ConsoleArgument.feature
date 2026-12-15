@@ -371,3 +371,41 @@ Feature: ConsoleArgument
       """
       $this->addArgument('arg', InputArgument::REQUIRED | 4);
       """
+
+  Scenario: The type of an argument doesn't depend on the arguments of the other classes
+    Given I have the following code
+      """
+      final class MyCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->addArgument('format', InputArgument::REQUIRED);
+        }
+
+        #[\Override]
+        public function execute(InputInterface $input, OutputInterface $output): int
+        {
+          /** @psalm-trace $own */
+          $own = $input->getArgument('format');
+
+          return 0;
+        }
+      }
+
+      final class Helper
+      {
+        public function help(InputInterface $input): void
+        {
+          /** @psalm-trace $other */
+          $other = $input->getArgument('format');
+        }
+      }
+      """
+    When I run Psalm
+    Then I see these errors
+      | Type            | Message                                                       |
+      | Trace           | $own: string                                                  |
+      | MixedAssignment | Unable to determine the type that $other is being assigned to |
+      | Trace           | $other: mixed                                                 |
+    And I see no other errors
