@@ -101,7 +101,11 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
         }
 
         if ($node instanceof WithNode) {
-            $this->context->enterWith($node, $this->expressionAnalyzer->getIncludedVariables($node->hasNode('variables') ? $node->getNode('variables') : null));
+            $this->context->enterWith(
+                $node,
+                $this->expressionAnalyzer->getIncludedVariables($node->hasNode('variables') ? $node->getNode('variables') : null),
+                !$node->getAttribute('only'),
+            );
         }
 
         if ($node instanceof MacroNode) {
@@ -216,7 +220,7 @@ final class TaintAnalysisVisitor implements NodeVisitorInterface
         }
 
         if (null !== $embeddedTemplate) {
-            $this->context->enterWith($node, $variables);
+            $this->context->enterWith($node, $variables, !$node->getAttribute('only'));
             (new NodeTraverser($env, [$this]))->traverse($embeddedTemplate->getNode('blocks'));
             $this->context->leaveWith();
         }

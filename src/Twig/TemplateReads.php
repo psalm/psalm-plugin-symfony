@@ -302,10 +302,14 @@ final class TemplateReads
         }
 
         if ($node instanceof WithNode) {
-            return new Operation(Operation::WITH, [
-                $this->read($node->getNode('body')),
-                ...$this->readArguments($node->hasNode('variables') ? $node->getNode('variables') : null),
-            ]);
+            return new Operation(
+                Operation::WITH,
+                [
+                    $this->read($node->getNode('body')),
+                    ...$this->readArguments($node->hasNode('variables') ? $node->getNode('variables') : null),
+                ],
+                flag: !$node->getAttribute('only'),
+            );
         }
 
         $operands = [];
@@ -326,9 +330,13 @@ final class TemplateReads
         }
 
         if (null !== $embeddedTemplate) {
-            // the blocks it overrides are displayed here, with the variables of the template
+            // the blocks it overrides are displayed here, with the variables of the template unless `only`
             $arguments = $this->readArguments($node->hasNode('variables') ? $node->getNode('variables') : null);
-            $operands[] = new Operation(Operation::WITH, [$this->read($embeddedTemplate->getNode('blocks')), ...$arguments]);
+            $operands[] = new Operation(Operation::WITH, [$this->read($embeddedTemplate->getNode('blocks')), ...$arguments], flag: !$node->getAttribute('only'));
+        }
+
+        if ($node instanceof IncludeNode && (null !== $include || null !== $embeddedTemplate)) {
+            return self::getSequence($operands);
         }
 
         // what an `include` is given is read above, what the function `include` gives is a string
@@ -490,28 +498,33 @@ final class TemplateReads
         ));
         if (null === $value) {
             return match ($name) {
-                // an item of their first argument, or one of their arguments
-                'cycle', 'random', 'min', 'max' => new Operation(Operation::UNION, [...array_map($item, \array_slice($operands, 0, 1)), ...$operands]),
+                // an item of their first argument
+                'cycle', 'random' => [] === $operands
+                    ? $call
+                    : new Operation(Operation::UNION, [$item($operands[0]), self::getSequence(\array_slice($operands, 1))]),
+                // an item of their single argument, or one of their arguments
+                'min', 'max' => 1 === \count($operands) ? $item($operands[0]) : new Operation(Operation::UNION, $operands),
                 default => $call,
             };
         }
 
         $argument = $arguments['arrow'] ?? $arguments['0'] ?? null;
         $isArrow = null !== $argument && Operation::ARROW === $argument->kind;
+        $fill = 'batch' === $name ? $arguments['fill'] ?? $arguments['1'] ?? null : null;
 
         $result = match ($name) {
             'raw' => $value,
             'default' => new Operation(Operation::UNION, $operands),
             // the keys are kept
-            'filter', 'sort' => new Operation(Operation::UNION, $isArrow ? [$value, self::getSequence([new Operation(Operation::MAP, [$value, $argument])])] : [$value]),
-            'find' => new Operation(Operation::UNION, [$item($value), ...$isArrow ? [self::getSequence([new Operation(Operation::MAP, [$value, $argument])])] : []]),
+            'filter', 'sort' => $isArrow ? new Operation(Operation::MAP, [$value, $argument], $name) : $value,
+            'find' => $isArrow ? new Operation(Operation::MAP, [$value, $argument], $name) : $item($value),
             'first', 'last' => $item($value),
             'reverse', 'shuffle', 'slice' => $array($item($value)),
             'merge' => new Operation(Operation::ARRAY, array_map(static fn (Operation $operand): Operation => new Operation(Operation::SPREAD, [$operand]), $operands)),
-            'batch' => $array($array($item($value), ...\array_slice($operands, 2))),
-            'map' => $isArrow ? $array(new Operation(Operation::MAP, [$value, $argument])) : $array(new Operation(Operation::UNION, [...$operands, new Operation(Operation::UNKNOWN)])),
+            'batch' => $array($array(...[$item($value), ...null === $fill ? [] : [$fill]])),
+            'map' => $isArrow ? $array(new Operation(Operation::MAP, [$value, $argument], $name)) : $array(new Operation(Operation::UNION, [...$operands, new Operation(Operation::UNKNOWN)])),
             'reduce' => $isArrow
-                ? new Operation(Operation::MAP, [$value, $argument, $arguments['initial'] ?? $arguments['1'] ?? self::getSequence([])], flag: true)
+                ? new Operation(Operation::MAP, [$value, $argument, $arguments['initial'] ?? $arguments['1'] ?? self::getSequence([])], $name)
                 : $call,
             // the analysis only tells the name of a literal column
             'column' => $array(new Operation(Operation::ATTRIBUTE, [$item($value)], $column instanceof ConstantExpression ? self::escapeAttributeName((string) $column->getAttribute('value')) : self::ANY_ATTRIBUTE)),
@@ -520,9 +533,14 @@ final class TemplateReads
         };
 
         // what the other arguments read is read too
-        $others = self::getSequence(array_values(array_filter($arguments, static fn (Operation $argument): bool => Operation::ARROW !== $argument->kind)));
+        $others = self::getSequence(array_values(array_filter($arguments, static fn (Operation $argument): bool => Operation::ARROW !== $argument->kind && $argument !== $fill)));
 
-        return [] === $others->operands || \in_array($result, [$call, $value], true) || \in_array($name, ['default', 'merge'], true) ? $result : new Operation(Operation::UNION, [$others, $result]);
+        return [] === $others->operands
+            || \in_array($result, [$call, $value], true)
+            || \in_array($name, ['default', 'merge', 'keys', 'split', 'escape', 'e'], true)
+            || ('reduce' === $name && $isArrow)
+            ? $result
+            : new Operation(Operation::UNION, [$others, $result]);
     }
 
     /**

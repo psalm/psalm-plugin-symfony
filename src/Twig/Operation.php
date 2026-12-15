@@ -57,10 +57,10 @@ final class Operation
     /** calls the filter or the function $callable, if the analysis can tell it, with its operands */
     public const CALL = 13;
 
-    /** calls its second operand, an arrow function, with each item of its first one, and gives what it returns; if $flag, first with what it returned before, at first its third operand, which it also gives (`reduce`) */
+    /** applies the arrow filter $name (`map`, `filter`, `sort`, `find` or `reduce`) to its first operand with the arrow function in its second operand (and initial value in its third for `reduce`) */
     public const MAP = 14;
 
-    /** evaluates its first operand with the variables of the template, and those the other ones give like to an INCLUDE */
+    /** evaluates its first operand with the variables of the template (if $flag), and those the other ones give like to an INCLUDE */
     public const WITH = 15;
 
     /** gives a value the analysis can't tell */

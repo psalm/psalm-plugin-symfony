@@ -423,3 +423,165 @@ Feature: Twig objects of expressions
       | {{ (value\|app_users).other.name\|raw }} |
       | {{ (value\|app_text).name\|raw }}        |
       | {{ (value\|app_user).id\|raw }}          |
+
+  Scenario: A tainted property of an object in _context from an unkeyed context array is displayed with only the raw filter
+    Given I have the following code
+      """
+      /**
+       * @psalm-suppress InvalidReturnType
+       * @return array<string, User>
+       */
+      function contextUsers(): array {}
+
+      echo twig()->render('index.html.twig', contextUsers());
+      """
+    And I have the following "index.html.twig" template
+      """
+      {{ _context['user'].name|raw }}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+  Scenario Outline: Variables outside with only and embed only are not visible inside
+    Given I have the following code
+      """
+      echo twig()->render('index.html.twig', ['user' => $user, 'text' => untrusted()]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <template>
+      """
+    And I have the following "block.html.twig" template
+      """
+      {% block body %}{% endblock %}
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | template                                                                                                      |
+      | {% with { a: 'safe' } only %}{{ user.name\|raw }}{% endwith %}                                                |
+      | {% with { a: 'safe' } only %}{{ text\|raw }}{% endwith %}                                                     |
+      | {% embed 'block.html.twig' with { a: 'safe' } only %}{% block body %}{{ user.name\|raw }}{% endblock %}{% endembed %} |
+      | {% embed 'block.html.twig' with { a: 'safe' } only %}{% block body %}{{ text\|raw }}{% endblock %}{% endembed %}      |
+
+  Scenario: A PHP builtin filter from a library returning a scalar does not give an object of any class
+    Given I have the following code in "Library.php"
+      """
+      <?php
+      final class TwigExtension extends \Twig\Extension\AbstractExtension
+      {
+          #[\Override]
+          public function getFilters(): array { return [new \Twig\TwigFilter('app_crc32', 'crc32')]; }
+      }
+      """
+    And I have the following code in "autoload.php"
+      """
+      <?php
+      require_once __DIR__.'/Library.php';
+      """
+    And I have the following code
+      """
+      echo twig()->render('index.html.twig', ['value' => 'safe']);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {{ (value|app_crc32).name|raw }}
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+  Scenario: Both parameters of the arrow function of sort hold the items of the array
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class SortSink
+      {
+          /** @psalm-taint-sink html $value */
+          public function sink(string $value): int { return \strlen($value); }
+      }
+
+      echo twig()->render('index.html.twig', ['users' => [$user], 'sink' => new SortSink()]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {% set sorted = users|sort((a, b) => sink.sink(b.name)) %}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type        | Message               |
+      | TaintedHtml | Detected tainted HTML |
+    And I see no other errors
+
+  Scenario: Named fill argument of batch gives its objects to the batches
+    Given I have the following code
+      """
+      echo twig()->render('index.html.twig', ['user' => $user, 'items' => ['safe']]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      {{ (items|batch(fill: user, size: 2)|first|last).name|raw }}
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type                  | Message                                    |
+      | TaintedHtml           | Detected tainted HTML                      |
+      | TaintedTextWithQuotes | Detected tainted text with possible quotes |
+    And I see no other errors
+
+  Scenario Outline: cycle and random return items of a Traversable collection rather than the collection itself
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class SafeItem { public string $name = ''; }
+      /**
+       * @psalm-api
+       * @implements IteratorAggregate<int, SafeItem>
+       */
+      final class TaintedCollection implements IteratorAggregate
+      {
+          public string $name = '';
+          /** @return Traversable<int, SafeItem> */
+          #[\Override]
+          public function getIterator(): Traversable { return new ArrayIterator([new SafeItem()]); }
+      }
+
+      $collection = new TaintedCollection();
+      $collection->name = untrusted();
+      echo twig()->render('index.html.twig', ['collection' => $collection]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <template>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | template                             |
+      | {{ cycle(collection, 0).name\|raw }} |
+      | {{ random(collection).name\|raw }}   |
+
+  Scenario Outline: Spreading integer-keyed arrays does not overwrite string keys or with variables
+    Given I have the following code
+      """
+      /** @psalm-api */
+      final class SafeItem { public string $name = ''; }
+
+      echo twig()->render('index.html.twig', ['user' => $user, 'safe' => new SafeItem()]);
+      """
+    And I have the following "index.html.twig" template
+      """
+      <template>
+      """
+    When I run Psalm with taint analysis
+    And I see no errors
+
+    Examples:
+      | template                                              |
+      | {{ ({safe: safe}\|merge([user])).safe.name\|raw }}    |
+      | {% with [user] %}{{ safe.name\|raw }}{% endwith %}    |
