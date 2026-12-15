@@ -2251,11 +2251,12 @@ final class Context
                 // and as the values of its keys: those of the positions after the parameters, or the names
                 $varargsKey = \is_int($key) ? (string) ($key - \count($names)) : $key;
                 foreach ($paths as $path) {
-                    [$name, $isMethodCall] = self::parseAttribute($path[0]);
+                    $isItem = str_ends_with($path[0], '[]');
+                    [$name, $isMethodCall] = self::parseAttribute($isItem ? substr($path[0], 0, -2) : $path[0]);
                     $argumentPath = \array_slice($path, 1);
                     if ([] !== $argumentPath && !$isMethodCall && (null === $name || null === $varargsKey || $name === $varargsKey)) {
                         foreach ($bases as $base) {
-                            $this->linkAttribute($base, $argumentPath, $varargsBase, $path);
+                            $this->linkAttribute($base.($isItem ? '[]' : ''), $argumentPath, $varargsBase, $path);
                         }
                     }
                 }
@@ -3450,13 +3451,13 @@ final class Context
             } elseif ($atomic instanceof TNamedObject) {
                 $hasKnown = false;
                 foreach ([$atomic->setIntersectionTypes([]), ...array_values($atomic->extra_types)] as $part) {
-                    foreach ($part instanceof TTemplateParam ? self::getAtomics($part->as) : [$part] as $object) {
+                    foreach ($part instanceof TTemplateParam ? self::getAtomics($codebase, $part->as) : [$part] as $object) {
                         if (!$object instanceof TNamedObject || !$codebase->classOrInterfaceExists($object->value)) {
                             continue;
                         }
                         $hasKnown = true;
                         if ('traversable' === strtolower($object->value) || $codebase->classExtendsOrImplements($object->value, \Traversable::class) || $codebase->interfaceExtends($object->value, \Traversable::class)) {
-                            $items[] = self::getTraversableValueType($codebase, $object) ?? Type::getMixed();
+                            $items = [...$items, ...(self::getTraversableValueTypes($codebase, $object) ?: [Type::getMixed()])];
                         }
                     }
                 }
@@ -3491,23 +3492,26 @@ final class Context
     }
 
     /**
-     * The type $object, of a class implementing Traversable, gives the TValue of Traversable: the type parameter of
+     * The types $object, of a class implementing Traversable, gives the TValue of Traversable: the type parameter of
      * the class it stands for, or the type its class gives it, with the type arguments of $object. Not merely its last
-     * type parameter, which can be a purity template (`ArrayIterator<TKey, TValue, TStorage>`). Null if the analysis
+     * type parameter, which can be a purity template (`ArrayIterator<TKey, TValue, TStorage>`). None if the analysis
      * can't tell it.
+     *
+     * @return list<Union>
      */
-    private static function getTraversableValueType(Codebase $codebase, TNamedObject $object): ?Union
+    private static function getTraversableValueTypes(Codebase $codebase, TNamedObject $object): array
     {
         $storage = $codebase->classlike_storage_provider->get($object->value);
         if ('traversable' === strtolower($storage->name)) {
             $offset = array_search('TValue', array_keys($storage->template_types ?? []), true);
+            $value = false === $offset || !$object instanceof TGenericObject ? null : $object->type_params[$offset] ?? null;
 
-            return false === $offset || !$object instanceof TGenericObject ? null : $object->type_params[$offset] ?? null;
+            return null === $value ? [] : [$value];
         }
 
         $value = $storage->template_extended_params['Traversable']['TValue'] ?? null;
 
-        return null === $value ? null : self::replaceTypeParameters($codebase, $value, $object, $storage);
+        return null === $value ? [] : self::replaceTypeParameters($codebase, $value, $object, $storage);
     }
 
     /**
