@@ -54,6 +54,12 @@ final class ContainerHandler implements AfterMethodCallAnalysisInterface, AfterC
     public static function afterMethodCallAnalysis(AfterMethodCallAnalysisEvent $event): void
     {
         $declaring_method_id = $event->getDeclaringMethodId();
+        $isGet = self::isContainerMethod($declaring_method_id, 'get');
+        // checked first: this runs after every method call, and only these two methods are looked at
+        if (!$isGet && !self::isContainerMethod($declaring_method_id, 'getparameter')) {
+            return;
+        }
+
         $statements_source = $event->getStatementsSource();
         $expr = $event->getExpr();
         $codebase = $event->getCodebase();
@@ -71,15 +77,13 @@ final class ContainerHandler implements AfterMethodCallAnalysisInterface, AfterC
             return;
         }
 
-        if (!self::isContainerMethod($declaring_method_id, 'get')) {
-            if (self::isContainerMethod($declaring_method_id, 'getparameter')) {
-                $argument = $firstArg->value;
-                if ($argument instanceof String_ && !self::followsParameterNamingConvention($argument->value) && false === strpos($argument->value, '\\')) {
-                    IssueBuffer::accepts(
-                        new NamingConventionViolation(new CodeLocation($statements_source, $argument)),
-                        $statements_source->getSuppressedIssues()
-                    );
-                }
+        if (!$isGet) {
+            $argument = $firstArg->value;
+            if ($argument instanceof String_ && !self::followsParameterNamingConvention($argument->value) && false === strpos($argument->value, '\\')) {
+                IssueBuffer::accepts(
+                    new NamingConventionViolation(new CodeLocation($statements_source, $argument)),
+                    $statements_source->getSuppressedIssues()
+                );
             }
 
             return;
@@ -341,16 +345,8 @@ final class ContainerHandler implements AfterMethodCallAnalysisInterface, AfterC
      */
     public static function isContainerMethod(string $declaringMethodId, string $methodName): bool
     {
-        return in_array(
-            $declaringMethodId,
-            array_map(
-                function ($c) use ($methodName) {
-                    return $c.'::'.$methodName;
-                },
-                self::GET_CLASSLIKES
-            ),
-            true
-        );
+        return str_ends_with($declaringMethodId, '::'.$methodName)
+            && in_array(substr($declaringMethodId, 0, -\strlen($methodName) - 2), self::GET_CLASSLIKES, true);
     }
 
     /**

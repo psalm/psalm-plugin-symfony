@@ -276,6 +276,11 @@ final class ServiceLocatorHandler implements AfterClassLikeVisitInterface, After
     #[\Override]
     public static function afterExpressionAnalysis(AfterExpressionAnalysisEvent $event): ?bool
     {
+        // without a service locator in the codebase, there is nothing to refine: this runs after every expression
+        if ([] === self::$parameters && [] === self::$properties && [] === self::$subscribers) {
+            return null;
+        }
+
         $expr = $event->getExpr();
         $source = $event->getStatementsSource();
         // Only a parameter or a property holding a service locator is refined: check that before fetching types.
