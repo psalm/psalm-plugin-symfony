@@ -394,3 +394,41 @@ Feature: ConsoleOption
       """
       $this->addOption('opt', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY);
       """
+
+  Scenario: The type of an option doesn't depend on the options of the other classes
+    Given I have the following code
+      """
+      final class MyCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->addOption('format', null, InputOption::VALUE_REQUIRED, '', 'txt');
+        }
+
+        #[\Override]
+        public function execute(InputInterface $input, OutputInterface $output): int
+        {
+          /** @psalm-trace $own */
+          $own = $input->getOption('format');
+
+          return 0;
+        }
+      }
+
+      final class Helper
+      {
+        public function help(InputInterface $input): void
+        {
+          /** @psalm-trace $other */
+          $other = $input->getOption('format');
+        }
+      }
+      """
+    When I run Psalm
+    Then I see these errors
+      | Type            | Message                                                       |
+      | Trace           | $own: string                                                  |
+      | MixedAssignment | Unable to determine the type that $other is being assigned to |
+      | Trace           | $other: mixed                                                 |
+    And I see no other errors
