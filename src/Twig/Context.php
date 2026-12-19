@@ -1022,7 +1022,7 @@ final class Context
         foreach ($sources as $offset => $argumentSources) {
             // __call is given the arguments as the items of its second parameter
             $parameter = $isMagic ? 1 : $offset;
-            if (!isset($storage->params[$parameter]) && (end($storage->params) ?: null)?->is_variadic) {
+            if (!isset($storage->params[$parameter]) && ($storage->params[\count($storage->params) - 1] ?? null)?->is_variadic) {
                 // one of the arguments a variadic parameter takes
                 $parameter = \count($storage->params) - 1;
             }
