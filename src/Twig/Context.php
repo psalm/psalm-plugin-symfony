@@ -12,47 +12,37 @@ use PhpParser\ParserFactory;
 use Psalm\Codebase;
 use Psalm\CodeLocation;
 use Psalm\Context as PsalmContext;
-use Psalm\Internal\Analyzer\ClassLikeAnalyzer;
 use Psalm\Internal\Analyzer\FileAnalyzer;
 use Psalm\Internal\Analyzer\FunctionLikeAnalyzer;
 use Psalm\Internal\Analyzer\Statements\Expression\Call\FunctionCallReturnTypeFetcher;
 use Psalm\Internal\Analyzer\StatementsAnalyzer;
 use Psalm\Internal\Codebase\InternalCallMapHandler;
-use Psalm\Internal\Codebase\ReceiverPropertyTaints;
 use Psalm\Internal\Codebase\TaintFlowGraph;
 use Psalm\Internal\Codebase\TaintStore;
 use Psalm\Internal\DataFlow\DataFlowNode;
 use Psalm\Internal\MethodIdentifier;
-use Psalm\Internal\Provider\ClassLikeStorageProvider;
 use Psalm\Internal\Provider\NodeDataProvider;
 use Psalm\Internal\Type\TemplateInferredTypeReplacer;
 use Psalm\Internal\Type\TemplateResult;
 use Psalm\Internal\Type\TypeExpander;
-use Psalm\Internal\Type\TypeVariableTracker;
 use Psalm\Plugin\EventHandler\Event\AddRemoveTaintsEvent;
-use Psalm\Storage\ClassLikeStorage;
 use Psalm\Storage\FunctionLikeStorage;
 use Psalm\Storage\MethodStorage;
-use Psalm\Storage\PropertyStorage;
 use Psalm\Type;
 use Psalm\Type\Atomic\TArray;
+use Psalm\Type\Atomic\TClassStringMap;
 use Psalm\Type\Atomic\TConditional;
-use Psalm\Type\Atomic\TGenericObject;
 use Psalm\Type\Atomic\TIterable;
 use Psalm\Type\Atomic\TKeyedArray;
 use Psalm\Type\Atomic\TLiteralString;
 use Psalm\Type\Atomic\TNamedObject;
-use Psalm\Type\Atomic\TTemplateParam;
 use Psalm\Type\TaintKind;
 use Psalm\Type\Union;
 use Twig\Environment;
 use Twig\Error\Error;
 use Twig\Extension\CoreExtension;
-use Twig\Node\EmbedNode;
-use Twig\Node\Expression\AbstractExpression;
 use Twig\Node\Expression\ArrayExpression;
 use Twig\Node\Expression\ArrowFunctionExpression;
-use Twig\Node\Expression\AssignNameExpression;
 use Twig\Node\Expression\ConstantExpression;
 use Twig\Node\Expression\FilterExpression;
 use Twig\Node\Expression\FunctionExpression;
@@ -60,17 +50,12 @@ use Twig\Node\Expression\GetAttrExpression;
 use Twig\Node\Expression\MacroReferenceExpression;
 use Twig\Node\Expression\NameExpression;
 use Twig\Node\Expression\TestExpression;
-use Twig\Node\Expression\Unary\SpreadUnary;
 use Twig\Node\Expression\VariadicExpression;
-use Twig\Node\ForNode;
-use Twig\Node\ImportNode;
-use Twig\Node\IncludeNode;
 use Twig\Node\MacroNode;
 use Twig\Node\ModuleNode;
 use Twig\Node\Node;
 use Twig\Node\Nodes;
 use Twig\Node\PrintNode;
-use Twig\Node\SetNode;
 use Twig\Source;
 use Twig\TwigFilter;
 use Twig\TwigFunction;
@@ -79,31 +64,18 @@ use Twig\Util\CallableArgumentsExtractor;
 
 /**
  * @psalm-type IncludedVariables = array{
- *     keyed: array<string, list<DataFlowNode>>,
+ *     keyed: array<array-key, list<DataFlowNode>>,
  *     unkeyed: list<DataFlowNode>,
  *     whole: list<DataFlowNode>,
- *     objects: array<string, list<string>>,
- *     printed: array<string, list<DataFlowNode>>,
+ *     printed: array<array-key, list<DataFlowNode>>,
  * } the variables an include gives: the values of the keys of `with` by name, those of its keys the analysis can't
- *   tell, and the arrays it can't tell the keys of; and by name the bases of the attributes of the objects of the
- *   values of the keys of `with` (see getObjectsAttributeBases()), and what printing those set to a variable gives
- *   (see taintPrintedVariable()), whose keyed values are then what the variable holds
+ *   tell, and the arrays it can't tell the keys of; and by name what printing those set to a variable gives (see
+ *   taintPrintedVariable()), whose keyed values are then what the variable holds
  */
 final class Context
 {
     /** The prefix of the templates Psalm names the parameters a conditional type names by (see FunctionLikeDocblockScanner) */
     private const PARAMETER_TEMPLATE_PREFIX = 'TGeneratedFromParam';
-
-    /** The prefix Twig gives the names it reserves (Twig\Node\Expression\TempNameExpression::RESERVED_NAME_PREFIX) */
-    private const RESERVED_NAME_PREFIX = "\u{035C}";
-    /** the most methods, a method and its overrides, a method call or an attribute of an object is linked to (see getMethodCallTaintDestination() and getMethodReturns()) */
-    private const MAX_CALLED_METHODS = 8;
-
-    /** the most attributes of a chain, `variable.a.b.c`, whose objects the analysis resolves (see getAttributePath()), also through the variables set to a chain or looping over one (see getTemplateReads()) */
-    private const MAX_ATTRIBUTE_DEPTH = 3;
-
-    /** the attribute of a chain whose name is only known when rendering: any public property or method (see getAttributePath()) */
-    private const ANY_ATTRIBUTE = '*';
 
     /** the filters returning an item of the array they are given */
     private const ITEM_FILTERS = ['first', 'last'];
@@ -141,9 +113,6 @@ final class Context
     /** @var array<string, non-empty-list<DataFlowNode>> the nodes of what printing a variable set by the template can give, for one set to a variable (see getPrintedVariable()) */
     private $localStrings = [];
 
-    /** @var array<string, list<string>> the attributes of the objects a variable set by the template can have (see getAttributeBases()) */
-    private $localAttributes = [];
-
     /** @var Source */
     private $sourceContext;
 
@@ -168,8 +137,14 @@ final class Context
     /** @var int how many `if` and `for` the analysis is in, whose body may not run */
     private $conditionalDepth = 0;
 
-    /** @var list<array<string, array{non-empty-list<DataFlowNode>|null, list<string>, non-empty-list<DataFlowNode>|null}>> the values, the attributes of their objects and what printing them gives, the targets of the loops the analysis is in had before them */
+    /** @var list<array<string, array{non-empty-list<DataFlowNode>|null, non-empty-list<DataFlowNode>|null}>> the values, and what printing them gives, the targets of the loops the analysis is in had before them */
     private $loopTargets = [];
+
+    /** @var list<array{array<string, non-empty-list<DataFlowNode>>, array<string, non-empty-list<DataFlowNode>>, bool}> the values, what printing them gives, and whether the scope was isolated before each `with` the analysis is in */
+    private array $withScopes = [];
+
+    /** whether the current `with` or `embed` scope is isolated (`only`) and does not see outer template variables */
+    private bool $isolatedScope = false;
 
     /** @var array<string, DataFlowNode> the nodes of the template, by Twig node and label */
     private $nodes = [];
@@ -186,43 +161,22 @@ final class Context
     /** @var array<int, int> the number of calls given an offset on each line */
     private array $callsOnLine = [];
 
-    /** @var array<string, string> the templates whose macros the template imports, by the variable it imports them as (see getMacroImports()) */
+    /** @var array<string, string> the templates whose macros the template imports, by the variable it imports them as (see TemplateReads::getMacroImports()) */
     private $macroImports = [];
+
+    /** @var \WeakMap<GetAttrExpression, string>|null what tells each attribute the template reads from the others (see TemplateReads::getAttributeIds()) */
+    private ?\WeakMap $attributeIds = null;
 
     /** @var array<string, true> the nodes, by id, of what calls of macros give: markup, which autoescaping outputs as is */
     private $markups = [];
 
     /**
-     * The variables, the attributes of their objects, what printing them gives, the output, the conditional depth and
+     * The variables, what printing them gives, the output, the conditional depth and
      * the loop targets of the template, while in a macro.
      *
-     * @var array{array<string, non-empty-list<DataFlowNode>>, array<string, list<string>>, array<string, non-empty-list<DataFlowNode>>, array<DataFlowNode>, int, list<array<string, array{non-empty-list<DataFlowNode>|null, list<string>, non-empty-list<DataFlowNode>|null}>>}|null
+     * @var array{array<string, non-empty-list<DataFlowNode>>, array<string, non-empty-list<DataFlowNode>>, array<DataFlowNode>, int, list<array<string, array{non-empty-list<DataFlowNode>|null, non-empty-list<DataFlowNode>|null}>>}|null
      */
     private $templateScope;
-
-    /** @var array<string, array{variables: list<string>, attributes: list<non-empty-list<string>>}> template name => the variables it reads from its context, and the chains of attributes it reads (see getTemplateReads()) */
-    private static $templateReads = [];
-
-    /** @var array<string, array<string, MacroNode>> template name => its macros, by name (see getTemplateReads()) */
-    private static $templateMacros = [];
-
-    /** @var array<string, DataFlowNode|null> class and chain of attributes => what Twig gives for the chain from an object of the class (see getObjectAttribute()) */
-    private static $objectAttributes = [];
-
-    /** @var array<string, list<string>> class and attribute => the classes of the objects Twig gives for the attribute of an object of the class (see getAttributeClasses()) */
-    private static $attributeClasses = [];
-
-    /** @var array<lowercase-string, list<ClassLikeStorage>>|null class or interface => the classes extending or implementing it */
-    private static $descendants;
-
-    /** @var array<lowercase-string, non-empty-list<array{string, MethodStorage, string}>>|null method name => the methods of that name of every class, with their method id and class */
-    private static $methodsByName;
-
-    /** @var array<string, non-empty-list<DataFlowNode>> class and method => what a call of the method on an object of the class returns (see getMethodReturns()) */
-    private static array $methodReturns = [];
-
-    /** @var array<class-string<AttributeProviderInterface>, true> the providers of what Twig reads through code the analysis can't follow (see addAttributeProvider()) */
-    private static array $attributeProviders = [];
 
     /**
      * @psalm-capabilities read-props
@@ -338,8 +292,8 @@ final class Context
             return $this->localVariables[$variableName];
         }
 
-        // a macro only sees its arguments and the globals of Twig, which the analysis doesn't know the values of
-        return null === $this->templateScope
+        // a macro, or an isolated `with ... only`, only sees its own variables and globals, which the analysis doesn't know the values of
+        return null === $this->templateScope && !$this->isolatedScope
             ? [$this->getContextVariable($variableName, $expression)]
             : [$this->getNode($expression, $variableName, 'global')];
     }
@@ -353,8 +307,8 @@ final class Context
             return $this->localStrings[$variableName] ?? $this->localVariables[$variableName];
         }
 
-        // a macro doesn't see the variables of the template (see getObjectVariable())
-        return null === $this->templateScope
+        // a macro, or an isolated `with ... only`, doesn't see the variables of the template (see getObjectVariable())
+        return null === $this->templateScope && !$this->isolatedScope
             ? [$this->unassignedStrings[$variableName] ??= $this->getNode($expression, '(string) '.$variableName, 'read')]
             : $this->getObjectVariable($variableName, $expression);
     }
@@ -371,120 +325,35 @@ final class Context
     }
 
     /**
-     * The nodes of what the chain of attributes $path (see getAttributePath()) gives from the properties and the
-     * methods of the objects $variable holds: those of the classes of the values the variable is given, and of the
-     * objects their attributes give (see taintTemplateVariableAttributes()).
-     *
-     * @param non-empty-list<string> $path
-     *
-     * @return list<DataFlowNode>
+     * The node of what $expression gives from the properties and the methods of the objects it reads an attribute of: of
+     * the classes of the values the template is given, and of what their attributes give (see TemplateEvaluator).
      */
-    public function getObjectAttributeSources(NameExpression $variable, array $path): array
+    public function getObjectAttributeSource(GetAttrExpression $expression): DataFlowNode
     {
-        $nodes = [];
-        foreach ($this->getAttributeBases((string) $variable->getAttribute('name')) as $base) {
-            $nodes[] = $node = self::getAttributeNode($base, implode('.', $path));
-            $this->taint->addNode($node);
-        }
+        $node = TemplateEvaluator::getAttributeNode($this->sourceContext->getName(), $this->getAttributeId($expression));
+        $this->taint->addNode($node);
 
-        return $nodes;
+        return $node;
     }
 
     /**
-     * The variable whose objects $expression, `variable.a.b(...)`, reads a chain of attributes of, and that chain:
-     * `a`, then `b()` of what `a` gives (`()` for a method call). An attribute whose name is only known when rendering,
-     * `attribute(variable, name)`, is `*`: any of them (see getObjectAttribute()). A key read like `variable['a']`,
-     * which of the objects only an ArrayAccess has, is `a{}`. The characters of a name that have a meaning in a chain
-     * are escaped (see parseAttribute()). Null for an attribute of something else than a variable, or for a chain of more
-     * than MAX_ATTRIBUTE_DEPTH attributes.
+     * Gives the name of the attribute $expression reads, only known when rendering, the taints of $sources: the magic
+     * methods Twig may call for it take it.
      *
-     * @return array{NameExpression, non-empty-list<string>}|null
+     * @param list<DataFlowNode> $sources
      */
-    public static function getAttributePath(GetAttrExpression $expression): ?array
+    public function addAttributeNameSources(GetAttrExpression $expression, array $sources): void
     {
-        $path = [];
-        $node = $expression;
-        do {
-            $attribute = $node->getNode('attribute');
-            // from the last attribute to the first
-            $name = $attribute instanceof ConstantExpression ? self::escapeAttributeName((string) $attribute->getAttribute('value')) : self::ANY_ATTRIBUTE;
-            $path[] = $name.match ($node->getAttribute('type')) {
-                'method' => '()',
-                'array' => '{}',
-                default => '',
-            };
-            $node = $node->getNode('node');
-        } while ($node instanceof GetAttrExpression);
-
-        $path = array_reverse($path);
-
-        return \count($path) <= self::MAX_ATTRIBUTE_DEPTH && $node instanceof NameExpression && !$node instanceof AssignNameExpression
-            ? [$node, $path]
-            : null;
-    }
-
-    /**
-     * The name of an attribute in a chain (see getAttributePath()), where `\`, `.`, `#`, `*` and brackets have a meaning.
-     *
-     * @psalm-pure
-     */
-    private static function escapeAttributeName(string $name): string
-    {
-        return addcslashes($name, '\\.#*()[]{}');
-    }
-
-    /**
-     * The name of the attribute $attribute of a chain (see getAttributePath()), null if it is only known when rendering,
-     * and whether it is a method call, `name()`, or a key read, `name{}`.
-     *
-     * @return array{string|null, bool, bool}
-     *
-     * @psalm-pure
-     */
-    private static function parseAttribute(string $attribute): array
-    {
-        $isMethodCall = str_ends_with($attribute, '()');
-        $isKey = str_ends_with($attribute, '{}');
-        $name = $isMethodCall || $isKey ? substr($attribute, 0, -2) : $attribute;
-
-        return [self::ANY_ATTRIBUTE === $name ? null : stripcslashes($name), $isMethodCall, $isKey];
-    }
-
-    /**
-     * Gives the name of the last attribute of the chain $path of $variable, only known when rendering, the taints of
-     * $sources: the magic methods Twig may call for it take it (see taintAttributeName()).
-     *
-     * @param non-empty-list<string> $path
-     * @param list<DataFlowNode>     $sources
-     */
-    public function addAttributeNameSources(NameExpression $variable, array $path, array $sources): void
-    {
-        foreach ([] === $sources ? [] : $this->getAttributeBases((string) $variable->getAttribute('name')) as $base) {
-            $node = self::getAttributeNameNode($base, implode('.', $path));
-            $this->taint->addNode($node);
-            foreach ($sources as $source) {
-                $this->taint->addPath($source, $node, 'arg');
-            }
+        $node = TemplateEvaluator::getAttributeNameNode($this->sourceContext->getName(), $this->getAttributeId($expression));
+        $this->taint->addNode($node);
+        foreach ($sources as $source) {
+            $this->taint->addPath($source, $node, 'arg');
         }
     }
 
-    /**
-     * The bases (see getAttributeBase()) of the attributes of the objects the variable $variableName can hold: its own
-     * as a variable of the context of the template, or those of the variable or of the chain of attributes of a
-     * variable it is set to, or of the items of the one it loops over (see taintAssignmentFromSources()).
-     *
-     * @return list<string>
-     *
-     * @psalm-capabilities read-props
-     */
-    private function getAttributeBases(string $variableName): array
+    private function getAttributeId(GetAttrExpression $expression): string
     {
-        if (isset($this->localVariables[$variableName])) {
-            return $this->localAttributes[$variableName] ?? [];
-        }
-
-        // a macro doesn't see the variables of the template
-        return null === $this->templateScope ? [self::getAttributeBase($this->sourceContext->getName(), $variableName)] : [];
+        return $this->attributeIds[$expression] ?? throw new \LogicException('The attribute is not one of the template.');
     }
 
     /**
@@ -555,7 +424,7 @@ final class Context
                 $isFollowed = $isFollowed && self::isBodyAnalyzed($codebase, $storage);
 
                 if (null !== $arguments) {
-                    $specialization = self::getCallSpecialization($codebase, $this->taint, $storage, $this->getCallLocation($expression));
+                    $specialization = ObjectAttributes::getCallSpecialization($codebase, $this->taint, $storage, $this->getCallLocation($expression));
                     $this->addCall($codebase, $expression, $label, $casedId, $storage, $arguments, $taintDestination, $storageRemovedTaints, $specialization, pluginTaints: $pluginTaints);
                 }
             }
@@ -592,7 +461,7 @@ final class Context
      * @return array{\Closure(Node): list<DataFlowNode>, list<DataFlowNode>} what gives the nodes of the arguments, of an
      *                                                                       arrow function what it returns, and these
      */
-    public function callArrowArguments(array $arguments, \Closure $getSources, array $receiver = [], ?Node $receiverExpression = null): array
+    public function callArrowArguments(array $arguments, \Closure $getSources, array $receiver = []): array
     {
         $arrows = array_values(array_filter($arguments, static fn (Node $argument): bool => $argument instanceof ArrowFunctionExpression));
         if ([] === $arrows) {
@@ -601,21 +470,19 @@ final class Context
 
         $sources = [];
         $given = array_map(static fn (DataFlowNode $source): array => [$source, 'arg'], $receiver);
-        $bases = null === $receiverExpression ? [] : [...$this->getObjectsAttributeBases($receiverExpression), ...$this->getObjectsAttributeBases($receiverExpression, true)];
         foreach ($arguments as $argument) {
             if (!$argument instanceof ArrowFunctionExpression) {
                 $sources[spl_object_id($argument)] = $argumentSources = $getSources($argument);
                 foreach ($argumentSources as $source) {
                     $given[] = [$source, 'arg'];
                 }
-                $bases = [...$bases, ...$this->getObjectsAttributeBases($argument), ...$this->getObjectsAttributeBases($argument, true)];
             }
         }
 
         $results = [];
         foreach ($arrows as $arrow) {
             $parameters = array_fill(0, \count($arrow->getNode('names')), $given);
-            $results[] = $result = $this->callArrow($arrow, $parameters, array_values(array_unique($bases)), $getSources)[0];
+            $results[] = $result = $this->callArrow($arrow, $parameters, $getSources)[0];
             $sources[spl_object_id($arrow)] = [$result];
         }
 
@@ -627,19 +494,18 @@ final class Context
 
     /**
      * Calls the arrow function $arrow, a template expression Twig compiles to a closure: its parameters take the nodes
-     * $parameters gives each of them by position, through their paths, and hold the objects of $bases (see
-     * getAttributeBases()), in its body only, which sees the variables of the template too. Its body is analyzed as an
-     * expression of the template: the calls it makes go through their PHP callables, and their sinks are reached.
+     * $parameters gives each of them by position, through their paths, in its body only, which sees the variables of the
+     * template too. Its body is analyzed as an expression of the template: the calls it makes go through their PHP
+     * callables, and their sinks are reached.
      *
      * @param list<list<array{DataFlowNode, string}>> $parameters
-     * @param list<string>                            $bases
      * @param \Closure(Node): list<DataFlowNode>      $getSources
      *
      * @return array{DataFlowNode, list<DataFlowNode>} the node of what it returns, and those of its parameters
      */
-    public function callArrow(ArrowFunctionExpression $arrow, array $parameters, array $bases, \Closure $getSources): array
+    public function callArrow(ArrowFunctionExpression $arrow, array $parameters, \Closure $getSources): array
     {
-        $scope = [$this->localVariables, $this->localAttributes, $this->localStrings];
+        $scope = [$this->localVariables, $this->localStrings];
         $parameterNodes = [];
         foreach (iterator_to_array($arrow->getNode('names'), false) as $position => $name) {
             $parameterName = (string) $name->getAttribute('name');
@@ -649,7 +515,6 @@ final class Context
             }
 
             $this->localVariables[$parameterName] = [$parameterNode];
-            $this->localAttributes[$parameterName] = $bases;
             unset($this->localStrings[$parameterName]);
         }
 
@@ -659,7 +524,7 @@ final class Context
         }
 
         // the closure is given a copy of the context: what it sets doesn't outlive it
-        [$this->localVariables, $this->localAttributes, $this->localStrings] = $scope;
+        [$this->localVariables, $this->localStrings] = $scope;
 
         return [$result, $parameterNodes];
     }
@@ -685,7 +550,7 @@ final class Context
             \is_string($callable) && str_starts_with($callable, 'twig_') => preg_replace('/^twig_(array_)?|_filter$/', '', $callable),
             default => null,
         };
-        $arrow = self::getArgument($expression, 0, 'arrow');
+        $arrow = TemplateReads::getArgument($expression, 0, 'arrow');
         if (!$expression instanceof FilterExpression || !\in_array($filter, ['map', 'filter', 'find', 'sort', 'reduce'], true) || !$arrow instanceof ArrowFunctionExpression) {
             return null;
         }
@@ -695,9 +560,8 @@ final class Context
         $arraySources = $getSources($array);
         $items = array_map(static fn (DataFlowNode $source): array => [$source, 'arrayvalue-fetch'], $arraySources);
         $keys = array_map(static fn (DataFlowNode $source): array => [$source, 'arraykey-fetch'], $arraySources);
-        $bases = [...$this->getObjectsAttributeBases($array, true), ...$this->getObjectsAttributeBases($array)];
 
-        $initial = 'reduce' === $filter ? self::getArgument($expression, 1, 'initial') : null;
+        $initial = 'reduce' === $filter ? TemplateReads::getArgument($expression, 1, 'initial') : null;
         $initialSources = null === $initial ? [] : $getSources($initial);
         $parameters = match ($filter) {
             'sort' => [$items, $items],
@@ -705,7 +569,7 @@ final class Context
             default => [$items, $keys],
         };
 
-        [$result, $parameterNodes] = $this->callArrow($arrow, $parameters, $bases, $getSources);
+        [$result, $parameterNodes] = $this->callArrow($arrow, $parameters, $getSources);
 
         if ('map' === $filter) {
             $keyNode = $this->getNode($expression, 'filter_map', 'keys');
@@ -750,7 +614,7 @@ final class Context
     {
         $label = 'filter_'.self::getFilterName($expression);
         $taintDestination = $this->getNode($expression, $label);
-        $strategy = self::getArgument($expression, 0, 'strategy');
+        $strategy = TemplateReads::getArgument($expression, 0, 'strategy');
         $strategyName = null === $strategy ? 'html' : ($strategy instanceof ConstantExpression ? $strategy->getAttribute('value') : null);
 
         $value = $expression->getNode('node');
@@ -784,7 +648,7 @@ final class Context
                     $arguments = array_fill(0, max(1, \count($storage->params)), [$sources, null, null]);
                     $pluginTaints = $this->getPluginTaints($codebase, $expression, $casedId, $storage, $arguments);
                     $storageRemovedTaints = self::getRemovedTaints($codebase, $storage);
-                    $specialization = self::getCallSpecialization($codebase, $this->taint, $storage, $location);
+                    $specialization = ObjectAttributes::getCallSpecialization($codebase, $this->taint, $storage, $location);
                     $this->addCall($codebase, $expression, $label, $casedId, $storage, $arguments, $taintDestination, $storageRemovedTaints, $specialization, pluginTaints: $pluginTaints);
                     if (!self::isBodyAnalyzed($codebase, $storage)) {
                         foreach ($sources as $source) {
@@ -1098,7 +962,7 @@ final class Context
                 $sources[] = $context;
             }
 
-            foreach (self::getTemplateReads($this->twig, $templateName)['variables'] as $variableName) {
+            foreach (TemplateReads::get($this->twig, $templateName)->getVariables() as $variableName) {
                 $variable = self::getForTemplateVariable($templateName, $variableName);
                 $this->taint->addNode($variable);
                 $this->taint->addPath($variable, $variables, "arrayvalue-assignment-'".$variableName."'");
@@ -1158,7 +1022,7 @@ final class Context
         foreach ($sources as $offset => $argumentSources) {
             // __call is given the arguments as the items of its second parameter
             $parameter = $isMagic ? 1 : $offset;
-            if (!isset($storage->params[$parameter]) && (end($storage->params) ?: null)?->is_variadic) {
+            if (!isset($storage->params[$parameter]) && ($storage->params[\count($storage->params) - 1] ?? null)?->is_variadic) {
                 // one of the arguments a variadic parameter takes
                 $parameter = \count($storage->params) - 1;
             }
@@ -1391,7 +1255,7 @@ final class Context
         }
 
         $methods = $this->getCalledMethods($codebase, $name);
-        if ([] === $methods || self::MAX_CALLED_METHODS < \count($methods) || !self::isOneHierarchy($codebase, $methods)) {
+        if ([] === $methods || ObjectAttributes::MAX_CALLED_METHODS < \count($methods) || !self::isOneHierarchy($codebase, $methods)) {
             return null;
         }
 
@@ -1405,7 +1269,7 @@ final class Context
 
             // like the PHP calls of a method specialized by call or by instance, the call only takes what its own
             // arguments give the body: what the object holds comes with the receiver
-            $specialization = self::getCallSpecialization($codebase, $this->taint, $storage, $location);
+            $specialization = ObjectAttributes::getCallSpecialization($codebase, $this->taint, $storage, $location);
 
             $receiverPath = [] === $receiver || (null !== $specialization && $this->addReceiverToBody($codebase, $className, $storage, $receiver, $specialization))
                 ? null
@@ -1522,19 +1386,6 @@ final class Context
     }
 
     /**
-     * $location, that of a call of $method, if Psalm specializes the calls of $method to their locations, as it does
-     * its PHP calls (see TaintFlowGraph::isCallSpecialized()): those of a method annotated with
-     * `@psalm-taint-specialize` or pure, and those of a method of the project that can't be overridden, as long as
-     * it turns out to be pure. Else null. A method whose calls are specialized returns to each call only what that
-     * call gives it, and what it returns of its own: its unspecialized return node must have no edge, which would
-     * take what every call gives it, and stop it from returning to the calls.
-     */
-    private static function getCallSpecialization(Codebase $codebase, TaintFlowGraph $graph, FunctionLikeStorage $method, ?CodeLocation $location): ?CodeLocation
-    {
-        return null !== $location && TaintFlowGraph::isCallSpecialized($graph, $codebase, $method, $location) ? $location : null;
-    }
-
-    /**
      * Whether the classes of $methods are one class and classes extending or implementing it: the methods are then a
      * method and its overrides, which an object of the class or of one of its descendants calls.
      *
@@ -1585,7 +1436,7 @@ final class Context
      * of a class Psalm specializes by instance, which takes it as the `$this` of the call (see addReceiverToBody()),
      * else through its path (see getReceiverPath()), or all of it if no class has such a method. Any other method
      * returns what its object holds through its body, which the attributes of the objects of a variable of the
-     * template give (see getObjectAttributeSources()).
+     * template give (see getObjectAttributeSource()).
      *
      * @param list<DataFlowNode>       $receiver
      * @param list<list<DataFlowNode>> $arguments the nodes of each of its arguments, by position
@@ -1638,7 +1489,7 @@ final class Context
         $class = $codebase->classlike_storage_provider->get($className);
         $methodLocation = $method->location;
         if (!$class->specialize_instance || $class->is_trait || $method->is_static || !$method->specialize_call
-            || (!$class->final && [] !== self::getDescendants($className))
+            || (!$class->final && [] !== ObjectAttributes::getDescendants($className))
             || null === $methodLocation || !$codebase->config->isInProjectDirs($methodLocation->file_path)
         ) {
             return false;
@@ -1692,7 +1543,7 @@ final class Context
     private static function getReceiverPath(Codebase $codebase, string $className, MethodStorage $method, ?GetAttrExpression $expression = null): ?string
     {
         $storage = $codebase->classlike_storage_provider->get($className);
-        foreach ([$storage, ...self::getDescendants($className)] as $class) {
+        foreach ([$storage, ...ObjectAttributes::getDescendants($className)] as $class) {
             if ($class->specialize_instance) {
                 return 'arg';
             }
@@ -1740,7 +1591,7 @@ final class Context
     private function getCalledMethods(Codebase $codebase, string $name): array
     {
         $methods = [];
-        $methodsByName = $this->getMethodsByName($codebase);
+        $methodsByName = ObjectAttributes::getMethodsByName($codebase);
         foreach ([$name, 'get'.$name, 'is'.$name, 'has'.$name] as $methodName) {
             $methods = [...$methods, ...$methodsByName[strtolower($methodName)] ?? []];
         }
@@ -1751,56 +1602,6 @@ final class Context
                 || [] !== $method[1]->return_source_params
                 || 0 !== $method[1]->taint_source_types,
         ));
-    }
-
-    /**
-     * The methods of every class, by lowercase name, with the method id their body uses.
-     *
-     * @return array<lowercase-string, non-empty-list<array{string, MethodStorage, string}>>
-     */
-    private function getMethodsByName(Codebase $codebase): array
-    {
-        if (null !== self::$methodsByName) {
-            return self::$methodsByName;
-        }
-
-        $methodsByName = [];
-        foreach ($codebase->classlike_storage_provider::getAll() as $classStorage) {
-            if ($classStorage->is_trait) {
-                // Psalm analyzes the body of a method of a trait as one of each class using it
-                continue;
-            }
-
-            foreach ($classStorage->methods as $methodName => $methodStorage) {
-                // the implementations of an abstract method are methods of other classes, and a template calls none
-                // but the public ones
-                if ($methodStorage->abstract || ClassLikeAnalyzer::VISIBILITY_PUBLIC !== $methodStorage->visibility) {
-                    continue;
-                }
-
-                $methodsByName[$methodName][] = [$classStorage->name.'::'.($methodStorage->cased_name ?? $methodName), $methodStorage, $classStorage->name];
-            }
-
-            // the methods of the traits it uses, whose bodies it analyzes, keyed by the class (see
-            // FunctionLikeAnalyzer::getBodyMethodId()), and not those of the traits its parents use
-            foreach ($classStorage->declaring_method_ids as $methodName => $declaringMethodId) {
-                if (isset($classStorage->methods[$methodName])
-                    || !$codebase->classlike_storage_provider->get($declaringMethodId->fq_class_name)->is_trait
-                ) {
-                    continue;
-                }
-
-                $methodStorage = $codebase->methods->getStorage($declaringMethodId);
-                $methodId = new MethodIdentifier($classStorage->name, $methodName);
-                if ($methodStorage->abstract || ClassLikeAnalyzer::VISIBILITY_PUBLIC !== $methodStorage->visibility || FunctionLikeAnalyzer::getBodyMethodId($codebase, $methodId)->fq_class_name !== $classStorage->name) {
-                    continue;
-                }
-
-                $methodsByName[$methodName][] = [FunctionLikeAnalyzer::getCasedBodyMethodId($codebase, $methodId), $methodStorage, $classStorage->name];
-            }
-        }
-
-        return self::$methodsByName = $methodsByName;
     }
 
     /**
@@ -1891,7 +1692,7 @@ final class Context
      *
      * @return list<array{string, FunctionLikeStorage}>
      */
-    private static function getCallableTargets(Codebase $codebase, $callable, ?string $scannedFile = null): array
+    public static function getCallableTargets(Codebase $codebase, $callable, ?string $scannedFile = null): array
     {
         if ($callable instanceof \Closure) {
             $reflection = new \ReflectionFunction($callable);
@@ -2002,10 +1803,9 @@ final class Context
      * Assigns $destinationVariable a value whose taints come from $sources, through a path of type $pathType. In the
      * body of an `if` or of a `for`, which may not run, the variable can also keep the value it had, unless $always.
      *
-     * The objects of the value are those $objectsOf, the value it is set to or loops over, holds, or its items if
-     * $isItem (see getObjectsAttributeBases()). A variable set to a variable takes apart what that one holds and what
-     * it prints (see taintObjectVariable() and taintPrintedVariable()), rather than $sources; one looping over a
-     * variable takes the items of what that one holds.
+     * If $value, the value it is set to or loops over, is a variable, it takes apart what that one holds and what it prints
+     * (see taintObjectVariable() and taintPrintedVariable()), rather than $sources; one looping over a variable, if
+     * $isItem, takes the items of what that one holds.
      *
      * The markup the value gives, $markupSources (see isMarkup()), also flows into a node of its own, which holds
      * markup: autoescaping outputs it as is, and escapes the rest of the value.
@@ -2013,20 +1813,19 @@ final class Context
      * @param list<DataFlowNode> $sources
      * @param list<DataFlowNode> $markupSources
      */
-    public function taintAssignmentFromSources(NameExpression $destinationVariable, array $sources, string $pathType = 'arg', bool $always = false, ?Node $objectsOf = null, bool $isItem = false, array $markupSources = []): void
+    public function taintAssignmentFromSources(NameExpression $destinationVariable, array $sources, string $pathType = 'arg', bool $always = false, ?Node $value = null, bool $isItem = false, array $markupSources = []): void
     {
         /** @var string $destinationName */
         $destinationName = $destinationVariable->getAttribute('name');
         $taintDestination = $this->getNode($destinationVariable, $destinationName);
 
         $printed = null;
-        $value = null === $objectsOf ? null : self::getObjectsPath($objectsOf);
-        if (null !== $value && [] === $value[1]) {
-            $sources = $this->taintObjectVariable($value[0]);
+        if ($value instanceof NameExpression) {
+            $sources = $this->taintObjectVariable($value);
             // the items of a variable are those of what it holds, which they print
             if (!$isItem) {
                 $printed = $this->getNode($destinationVariable, '(string) '.$destinationName);
-                foreach ($this->taintPrintedVariable($value[0]) as $source) {
+                foreach ($this->taintPrintedVariable($value) as $source) {
                     $this->taint->addPath($source, $printed, $pathType);
                 }
             }
@@ -2036,11 +1835,8 @@ final class Context
             $this->taint->addPath($source, $taintDestination, $pathType);
         }
 
-        $attributes = null === $objectsOf ? [] : $this->getObjectsAttributeBases($objectsOf, $isItem);
-
         $isConditional = 0 < $this->conditionalDepth && !$always;
         if ($isConditional) {
-            $attributes = array_values(array_unique([...$this->getAttributeBases($destinationName), ...$attributes]));
             $this->localStrings[$destinationName] = [...$this->taintPrintedVariable($destinationVariable), $printed ?? $taintDestination];
         } elseif (null !== $printed) {
             $this->localStrings[$destinationName] = [$printed];
@@ -2060,25 +1856,67 @@ final class Context
         $this->localVariables[$destinationName] = $isConditional
             ? [...$this->taintObjectVariable($destinationVariable), $taintDestination, ...$markup]
             : [$taintDestination, ...$markup];
-        $this->localAttributes[$destinationName] = $attributes;
     }
 
     /**
-     * The bases of the attributes of the objects $value holds, or of its items if $isItem: if it is a variable or a
-     * chain of attributes of one (see getObjectsPath()), those of the chain from the bases of the variable,
-     * `tpl#variable.a`, or `tpl#variable.a[]` for its items. Those of a chain longer than MAX_ATTRIBUTE_DEPTH have no
-     * sources (see getTemplateReads()).
+     * Enters the body of $node, a `with`, or the blocks an `embed` overrides, which see the variables $variables (and
+     * outer variables if $withContext), and whose assignments don't outlive it (see leaveWith()).
      *
-     * @return list<string>
+     * @param IncludedVariables $variables
      */
-    public function getObjectsAttributeBases(Node $value, bool $isItem = false): array
+    public function enterWith(Node $node, array $variables, bool $withContext = true): void
     {
-        $objects = self::getObjectsPath($value);
+        $this->withScopes[] = [$this->localVariables, $this->localStrings, $this->isolatedScope];
+        if (!$withContext) {
+            $this->localVariables = [];
+            $this->localStrings = [];
+            $this->isolatedScope = true;
+        }
 
-        return null === $objects ? [] : array_map(
-            static fn (string $base): string => implode('.', [$base, ...$objects[1]]).($isItem ? '[]' : ''),
-            $this->getAttributeBases((string) $objects[0]->getAttribute('name')),
-        );
+        foreach ($variables['keyed'] as $name => $sources) {
+            $name = (string) $name;
+            $this->localVariables[$name] = [$this->getWithVariable($node, $name, '', $sources)];
+            unset($this->localStrings[$name]);
+            if (isset($variables['printed'][$name])) {
+                $this->localStrings[$name] = [$this->getWithVariable($node, $name, '(string) ', $variables['printed'][$name])];
+            }
+        }
+
+        if ([] === $variables['unkeyed'] && [] === $variables['whole']) {
+            return;
+        }
+
+        // any variable can be given by a key the analysis can't tell
+        foreach (TemplateReads::get($this->twig, $this->sourceContext->getName())->getVariables() as $name) {
+            $given = $this->getWithVariable($node, $name, 'any ', $variables['unkeyed']);
+            foreach ($variables['whole'] as $source) {
+                $this->taint->addPath($source, $given, "arrayvalue-fetch-'".$name."'");
+            }
+            $printed = $this->getPrintedVariable($name, $node);
+            $this->localVariables[$name] = [...$this->getObjectVariable($name, $node), $given];
+            $this->localStrings[$name] = [...$printed, $given];
+        }
+    }
+
+    /**
+     * @psalm-capabilities read-props|write-this-props|write-refs
+     */
+    public function leaveWith(): void
+    {
+        [$this->localVariables, $this->localStrings, $this->isolatedScope] = array_pop($this->withScopes) ?? [[], [], false];
+    }
+
+    /**
+     * @param list<DataFlowNode> $sources
+     */
+    private function getWithVariable(Node $node, string $name, string $prefix, array $sources): DataFlowNode
+    {
+        $variable = $this->getNode($node, $prefix.$name, 'with');
+        foreach ($sources as $source) {
+            $this->taint->addPath($source, $variable, 'arg');
+        }
+
+        return $variable;
     }
 
     /**
@@ -2113,7 +1951,6 @@ final class Context
         foreach ($targetNames as $targetName) {
             $values[$targetName] = [
                 $this->localVariables[$targetName] ?? null,
-                $this->localAttributes[$targetName] ?? [],
                 $this->localStrings[$targetName] ?? null,
             ];
         }
@@ -2129,11 +1966,10 @@ final class Context
     {
         $this->leaveConditional();
 
-        foreach (array_pop($this->loopTargets) ?? [] as $targetName => [$value, $attributes, $strings]) {
-            unset($this->localVariables[$targetName], $this->localAttributes[$targetName], $this->localStrings[$targetName]);
+        foreach (array_pop($this->loopTargets) ?? [] as $targetName => [$value, $strings]) {
+            unset($this->localVariables[$targetName], $this->localStrings[$targetName]);
             if (null !== $value) {
                 $this->localVariables[$targetName] = $value;
-                $this->localAttributes[$targetName] = $attributes;
             }
 
             if (null !== $strings) {
@@ -2143,11 +1979,12 @@ final class Context
     }
 
     /**
-     * Reads the templates whose macros the template, $module, imports (see getMacroImports()).
+     * Reads the templates whose macros the template, $module, imports, and the attributes it reads.
      */
-    public function setMacroImports(ModuleNode $module): void
+    public function setModule(ModuleNode $module): void
     {
-        $this->macroImports = self::getMacroImports($module, $this->sourceContext->getName());
+        $this->macroImports = TemplateReads::getMacroImports($module, $this->sourceContext->getName());
+        $this->attributeIds = TemplateReads::getAttributeIds($module);
     }
 
     /**
@@ -2156,22 +1993,19 @@ final class Context
      */
     public function enterMacro(MacroNode $macro): void
     {
-        $this->templateScope = [$this->localVariables, $this->localAttributes, $this->localStrings, $this->parentNodes, $this->conditionalDepth, $this->loopTargets];
+        $this->templateScope = [$this->localVariables, $this->localStrings, $this->parentNodes, $this->conditionalDepth, $this->loopTargets];
 
         $templateName = $this->sourceContext->getName();
         [$parameters, $varargs] = $this->getMacroParameters($templateName, $macro);
         $this->localVariables = array_map(static fn (DataFlowNode $parameter): array => [$parameter], $parameters);
-        $this->localAttributes = [];
         $this->localStrings = [];
         foreach ($parameters as $name => $_) {
-            $this->localAttributes[$name] = [self::getMacroParameterBase($templateName, $macro, $name)];
             $this->localStrings[$name] = [$this->getMacroParameterString($templateName, $macro, $name)];
         }
         // the arguments the macro has no parameter for are in `varargs`, or in the variable it declares for them
         $variadicName = $macro->hasAttribute('variadic_name') ? $macro->getAttribute('variadic_name') : null;
         foreach (['varargs', ...(\is_string($variadicName) ? [$variadicName] : [])] as $name) {
             $this->localVariables[$name] = [$varargs];
-            $this->localAttributes[$name] = [self::getMacroParameterBase($templateName, $macro, 'varargs')];
         }
         $this->parentNodes = [];
         $this->conditionalDepth = 0;
@@ -2186,25 +2020,24 @@ final class Context
         }
 
         if (null !== $this->templateScope) {
-            [$this->localVariables, $this->localAttributes, $this->localStrings, $this->parentNodes, $this->conditionalDepth, $this->loopTargets] = $this->templateScope;
+            [$this->localVariables, $this->localStrings, $this->parentNodes, $this->conditionalDepth, $this->loopTargets] = $this->templateScope;
             $this->templateScope = null;
         }
     }
 
     /**
      * Calls the macro $call calls, giving its parameters the taints of $arguments, the sources of each argument by
-     * position or name (null for arguments unpacked into all of them), and the bases of the attributes of the objects
-     * the argument holds (see getObjectsAttributeBases()): the parameter holds them, and `varargs` holds those of the
-     * arguments the macro has no parameter for as its items. The parameter prints what the argument prints (see
-     * taintPrintedVariable()), the nodes of the last element of the argument.
+     * position or name (null for arguments unpacked into all of them). `varargs` holds the arguments the macro has no
+     * parameter for. The parameter prints what the argument prints (see taintPrintedVariable()), the nodes of the last
+     * element of the argument.
      *
-     * @param list<array{int|string|null, list<DataFlowNode>, list<string>, list<DataFlowNode>}> $arguments
+     * @param list<array{int|string|null, list<DataFlowNode>, list<DataFlowNode>}> $arguments
      *
      * @return DataFlowNode|null the node of what the macro outputs, null if the analysis can't tell which macro it is
      */
     public function callMacro(MacroReferenceExpression $call, array $arguments): ?DataFlowNode
     {
-        $called = self::getCalledMacro($this->twig, $call, $this->macroImports, $this->sourceContext->getName());
+        $called = TemplateReads::getCalledMacro($this->twig, $call, $this->macroImports, $this->sourceContext->getName());
         if (null === $called) {
             return null;
         }
@@ -2212,11 +2045,8 @@ final class Context
         [$templateName, $macro] = $called;
         [$parameters, $varargs] = $this->getMacroParameters($templateName, $macro);
         $names = array_keys($parameters);
-        $varargsBase = self::getMacroParameterBase($templateName, $macro, 'varargs');
-
-        $paths = self::getTemplateReads($this->twig, $templateName)['attributes'];
-        foreach ($arguments as [$key, $sources, $bases, $printed]) {
-            // the parameters the argument gives, which hold its objects
+        foreach ($arguments as [$key, $sources, $printed]) {
+            // the parameters the argument gives
             if (null === $key) {
                 $given = $names;
             } elseif (\is_int($key)) {
@@ -2228,7 +2058,6 @@ final class Context
             $destinations = array_map(static fn (string $name): DataFlowNode => $parameters[$name], $given);
             if (null === $key || [] === $given) {
                 $destinations[] = $varargs;
-                $this->linkAttributes($bases, $varargsBase, $paths, true);
             }
 
             foreach ($sources as $source) {
@@ -2238,7 +2067,6 @@ final class Context
             }
 
             foreach ($given as $name) {
-                $this->linkAttributes($bases, self::getMacroParameterBase($templateName, $macro, $name), $paths);
                 $string = $this->getMacroParameterString($templateName, $macro, $name);
                 foreach ($printed as $source) {
                     $this->taint->addPath($source, $string, 'arg');
@@ -2253,82 +2081,11 @@ final class Context
     }
 
     /**
-     * The templates whose macros the template $tree, $templateName, imports, by the variable it imports them as:
-     * `m` for `{% import 'macros.html.twig' as m %}`, and for `{% from ... import show %}` the variable Twig gives
-     * the calls of `show` (see getMacroImportKey()). `_self` is the template itself.
-     *
-     * @return array<string, string>
-     */
-    private static function getMacroImports(Node $tree, string $templateName): array
-    {
-        $imports = [];
-        if ($tree instanceof ImportNode) {
-            $template = $tree->getNode('expr');
-            $variable = $tree->getNode('var');
-            // Twig >= 3.15 assigns the variable of the template as a node of its own
-            $variable = $variable->hasNode('var') ? $variable->getNode('var') : $variable;
-            if ($template instanceof ConstantExpression && \is_string($template->getAttribute('value'))) {
-                $imports[self::getMacroImportKey($variable)] = $template->getAttribute('value');
-            } elseif ($template instanceof NameExpression && '_self' === $template->getAttribute('name')) {
-                $imports[self::getMacroImportKey($variable)] = $templateName;
-            }
-        }
-
-        foreach ($tree as $child) {
-            $imports = [...$imports, ...self::getMacroImports($child, $templateName)];
-        }
-
-        return $imports;
-    }
-
-    /**
-     * The key of the variable $variable a template imports macros as: its name, or for one Twig names when compiling
-     * (that of a `from`), the node itself, which the calls of the macros share.
-     */
-    private static function getMacroImportKey(Node $variable): string
-    {
-        $name = $variable->hasAttribute('name') ? $variable->getAttribute('name') : null;
-
-        return \is_string($name) ? 'name '.$name : 'node '.spl_object_id($variable);
-    }
-
-    /**
-     * The template, and the macro of it, $call, made in the template $templateName importing $imports (see
-     * getMacroImports()), calls by its name: one of the template itself (`_self`), or of a template it imports. Null
-     * if the analysis can't tell which.
-     *
-     * @param array<string, string> $imports
-     *
-     * @return array{string, MacroNode}|null
-     */
-    private static function getCalledMacro(Environment $twig, MacroReferenceExpression $call, array $imports, string $templateName): ?array
-    {
-        $name = $call->getAttribute('name');
-        $template = $call->getNode('template');
-        $template = $template->hasAttribute('name') && '_self' === $template->getAttribute('name')
-            ? $templateName
-            : $imports[self::getMacroImportKey($template)] ?? null;
-        if (null === $template || !\is_string($name)) {
-            return null;
-        }
-
-        self::getTemplateReads($twig, $template);
-        $macros = self::$templateMacros[$template] ?? [];
-        // older Twig versions name the macro called after the method it compiles to (`macro_name`)
-        if (!isset($macros[$name]) && str_starts_with($name, 'macro_')) {
-            $name = substr($name, \strlen('macro_'));
-        }
-
-        return isset($macros[$name]) ? [$template, $macros[$name]] : null;
-    }
-
-    /**
-     * Where the attributes of the objects of the parameter $name of $macro, of the template $templateName, come from
-     * (see getAttributeBase()): the objects of the arguments its calls give it (see callMacro()).
+     * What the names of the nodes of the parameter $name of $macro, of the template $templateName, start with.
      */
     private static function getMacroParameterBase(string $templateName, MacroNode $macro, string $name): string
     {
-        return self::getAttributeBase($templateName, '_self.'.(string) $macro->getAttribute('name').'('.$name.')');
+        return strtolower($templateName).'#_self.'.(string) $macro->getAttribute('name').'('.$name.')';
     }
 
     /**
@@ -2336,7 +2093,7 @@ final class Context
      */
     private static function getMacroOutput(TaintFlowGraph $graph, string $templateName, MacroNode $macro): DataFlowNode
     {
-        $output = DataFlowNode::getForPropertyFetch(self::getAttributeBase($templateName, '_self.'.(string) $macro->getAttribute('name').'()'));
+        $output = DataFlowNode::getForPropertyFetch(strtolower($templateName).'#_self.'.(string) $macro->getAttribute('name').'()');
         $graph->addNode($output);
 
         return $output;
@@ -2350,24 +2107,8 @@ final class Context
      */
     private function getMacroParameters(string $templateName, MacroNode $macro): array
     {
-        $arguments = $macro->getNode('arguments');
-        if ($arguments instanceof ArrayExpression) {
-            $names = array_map(
-                static function (array $pair): string {
-                    $name = (string) $pair['key']->getAttribute('name');
-
-                    // Twig prefixes the names it reserves, such as `context`
-                    return str_starts_with($name, self::RESERVED_NAME_PREFIX) ? substr($name, \strlen(self::RESERVED_NAME_PREFIX)) : $name;
-                },
-                $arguments->getKeyValuePairs(),
-            );
-        } else {
-            // Twig < 3.15 gives the default values by name
-            $names = array_map('strval', array_keys(iterator_to_array($arguments)));
-        }
-
         $parameters = [];
-        foreach ([...$names, 'varargs'] as $name) {
+        foreach ([...TemplateReads::getMacroParameters($macro), 'varargs'] as $name) {
             $parameters[$name] = DataFlowNode::getForPropertyFetch(self::getMacroParameterBase($templateName, $macro, $name));
             $this->taint->addNode($parameters[$name]);
         }
@@ -2392,9 +2133,8 @@ final class Context
 
     /**
      * Includes the template $includedTemplateName, giving each variable it reads from its context (see
-     * getTemplateReads()) what $variables gives it, and if $withContext the variable of its name of this template. The
-     * objects of the variable have the attributes the included template reads: those of the objects of the value of
-     * the key of `with` it is given, or of the variable of this template, whose chains getTemplateReads() reads.
+     * TemplateReads::getVariables()) what $variables gives it, and if $withContext the variable of its name of this
+     * template. Its attributes are those of what TemplateEvaluator gives it.
      *
      * The PHP callables needing the context in the included template are given the whole of it, whatever variables
      * the template reads (see getForTemplateIncludedContext()): if $withContext, the context of this template, as they
@@ -2406,8 +2146,7 @@ final class Context
      */
     public function includeTemplate(Node $includeNode, string $includedTemplateName, array $variables, bool $withContext): DataFlowNode
     {
-        $includedReads = self::getTemplateReads($this->twig, $includedTemplateName);
-        foreach ($includedReads['variables'] as $variableName) {
+        foreach (TemplateReads::get($this->twig, $includedTemplateName)->getVariables() as $variableName) {
             $destination = self::getForTemplateVariable($includedTemplateName, $variableName);
             $this->taint->addNode($destination);
 
@@ -2422,10 +2161,8 @@ final class Context
                 $this->taint->addPath($source, $destination, "arrayvalue-fetch-'".$variableName."'");
             }
 
-            $bases = $variables['objects'][$variableName] ?? [];
             if ($withContext && !isset($variables['keyed'][$variableName])) {
                 $channels = [$this->getObjectVariable($variableName, $includeNode), $this->getPrintedVariable($variableName, $includeNode)];
-                $bases = $this->getAttributeBases($variableName);
             }
 
             if (null !== $channels) {
@@ -2442,8 +2179,6 @@ final class Context
                     $this->taint->addPath($source, $stringDestination, 'arg');
                 }
             }
-
-            $this->linkAttributes($bases, self::getAttributeBase($includedTemplateName, $variableName), $includedReads['attributes']);
         }
 
         // the whole context, which the PHP callables needing it are given: that of this template unless `only`, with
@@ -2472,38 +2207,6 @@ final class Context
         $this->taint->addNode($includedOutput);
 
         return $includedOutput;
-    }
-
-    /**
-     * Gives the chains of attributes $paths of the objects of $destinationBase, and of its items, those of the objects
-     * of each of $bases, and of their items. If $asItems, the objects of $bases are rather the items of
-     * $destinationBase. The names of the attributes only known when rendering go the other way, to the objects.
-     *
-     * @param list<string>                 $bases
-     * @param list<non-empty-list<string>> $paths
-     */
-    private function linkAttributes(array $bases, string $destinationBase, array $paths, bool $asItems = false): void
-    {
-        foreach ($bases as $base) {
-            foreach ($asItems ? ['' => '[]'] : ['' => '', '[]' => '[]'] as $items => $destinationItems) {
-                foreach ($paths as $path) {
-                    $attribute = implode('.', $path);
-                    $source = self::getAttributeNode($base.$items, $attribute);
-                    $destination = self::getAttributeNode($destinationBase.$destinationItems, $attribute);
-                    $this->taint->addNode($source);
-                    $this->taint->addNode($destination);
-                    $this->taint->addPath($source, $destination, 'arg');
-
-                    if (null === self::parseAttribute($path[\count($path) - 1])[0]) {
-                        $name = self::getAttributeNameNode($destinationBase.$destinationItems, $attribute);
-                        $objectName = self::getAttributeNameNode($base.$items, $attribute);
-                        $this->taint->addNode($name);
-                        $this->taint->addNode($objectName);
-                        $this->taint->addPath($name, $objectName, 'arg');
-                    }
-                }
-            }
-        }
     }
 
     /**
@@ -2604,698 +2307,36 @@ final class Context
      * a traversable object), which a loop over it gives. Also the chains of attributes, `a.b`, which give what Twig
      * gives for `b` from the objects of the type `a` is declared with (see getObjectAttribute()). For an integration
      * giving a variable to a template: the template doesn't tell the classes of its variables.
-     */
-    public static function taintTemplateVariableAttributes(Codebase $codebase, string $templateName, string $variableName, Union $type): void
-    {
-        $graph = $codebase->taint_flow_graph;
-        $attributes = null === $graph ? [] : self::getTemplateReads(TemplateFileAnalyzer::getEnvironment($codebase), $templateName)['attributes'];
-        if (null === $graph || [] === $attributes) {
-            return;
-        }
-
-        $base = self::getAttributeBase($templateName, $variableName);
-        // the types the type variables of what Psalm infers stand for
-        $resolve = static fn (Union $type): Union => TypeVariableTracker::resolveTypeVariables($type, $codebase);
-        $type = $resolve($type);
-        $objects = [];
-        foreach ($type->getAtomicTypes() as $atomic) {
-            if (!$atomic instanceof TArray && !$atomic instanceof TKeyedArray) {
-                $objects[] = [$atomic, $base];
-            }
-        }
-
-        foreach (self::getItemTypes($codebase, $type) as $items) {
-            foreach ($resolve($items)->getAtomicTypes() as $item) {
-                $objects[] = [$item, $base.'[]'];
-            }
-        }
-
-        foreach ($objects as [$object, $objectsBase]) {
-            if (!$object instanceof TNamedObject) {
-                continue;
-            }
-
-            foreach ($attributes as $path) {
-                $source = self::getObjectAttribute($codebase, $graph, $object->value, $path);
-                if (null !== $source) {
-                    $destination = self::getAttributeNode($objectsBase, implode('.', $path));
-                    $graph->addNode($destination);
-                    $graph->addPath($source, $destination, 'arg');
-                }
-                self::taintAttributeName($codebase, $graph, $object->value, $path, $objectsBase);
-            }
-        }
-    }
-
-    /**
-     * Gives the magic methods Twig may call for the last attribute of the chain $path, if its name is only known when
-     * rendering, of an object of $class held by $base (see getAttributeBase()), that name, and gives the attribute what
-     * they return of it. A method whose calls Psalm specializes (see getCallSpecialization()) only returns it to the
-     * attribute of the same name of $base.
-     *
-     * @param non-empty-list<string> $path
-     */
-    private static function taintAttributeName(Codebase $codebase, TaintFlowGraph $graph, string $class, array $path, string $base): void
-    {
-        $attribute = $path[\count($path) - 1];
-        if (null !== self::parseAttribute($attribute)[0]) {
-            return;
-        }
-
-        $classes = [$class];
-        foreach (\array_slice($path, 0, -1) as $objectAttribute) {
-            $attributeClasses = [];
-            foreach ($classes as $objectClass) {
-                if ($codebase->classlike_storage_provider->has($objectClass)) {
-                    $storage = $codebase->classlike_storage_provider->get($objectClass);
-                    $attributeClasses = [...$attributeClasses, ...self::getAttributeClasses($codebase, $graph, $storage, $objectAttribute)];
-                }
-            }
-            $classes = array_unique($attributeClasses);
-        }
-
-        $chain = implode('.', $path);
-        $name = self::getAttributeNameNode($base, $chain);
-        $destination = self::getAttributeNode($base, $chain);
-        $graph->addNode($name);
-        $graph->addNode($destination);
-        foreach ($classes as $objectClass) {
-            if (!$codebase->classlike_storage_provider->has($objectClass)) {
-                continue;
-            }
-
-            $storage = $codebase->classlike_storage_provider->get($objectClass);
-            foreach (self::getMagicMethods($codebase, $storage, $attribute) as [$methodName, , $method]) {
-                $methods = [FunctionLikeAnalyzer::getCasedBodyMethodId($codebase, new MethodIdentifier($storage->name, $methodName)) => $method];
-                foreach (self::getOverrides($storage, $methodName) as $override => $overrideMethod) {
-                    $methods[$override] = $overrideMethod;
-                }
-
-                foreach ($methods as $methodId => $calledMethod) {
-                    // the call is in no file: its name only has to be its own
-                    $specialization = self::getCallSpecialization($codebase, $graph, $calledMethod, new CodeLocation\Raw('', '', $destination->id, 0, 0));
-                    $parameter = DataFlowNode::getForMethodArgument($methodId, 0, $calledMethod, $specialization);
-                    $graph->addNode($parameter);
-                    if (0 !== ($calledMethod->params[0]->sinks ?? 0)) {
-                        $graph->addSink($parameter);
-                    }
-                    $graph->addPath($name, $parameter, 'arg');
-
-                    $return = DataFlowNode::getForMethodReturn($methodId, $calledMethod, $specialization);
-                    $graph->addNode($return);
-                    $graph->addPath($return, $destination, 'arg');
-                    if (isset($calledMethod->return_source_params[0])) {
-                        $graph->addPath($name, $destination, $calledMethod->return_source_params[0], $calledMethod->added_taints, $calledMethod->removed_taints);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Where the attributes of the objects of the variable $variableName of the context of the template come from: a
-     * prefix of the nodes of its attributes (see getAttributeNode()), followed by `[]` for those of its items.
-     *
-     * @psalm-pure
-     */
-    private static function getAttributeBase(string $templateName, string $variableName): string
-    {
-        return strtolower($templateName).'#'.$variableName;
-    }
-
-    /**
-     * The node of the attribute $attribute (`name`, or `name()` for a method call, or a chain of them like
-     * `name().next`) of the objects of $base (see getAttributeBase()). Each attribute has its own node: Psalm follows
-     * a single flow of given taints through a node, so the flows of several keys of a node of all of them would leave
-     * by one of them.
-     *
-     * @psalm-pure
-     */
-    private static function getAttributeNode(string $base, string $attribute): DataFlowNode
-    {
-        return DataFlowNode::getForPropertyFetch($base.'.'.$attribute);
-    }
-
-    /**
-     * The node of the name of the last attribute of the chain $attribute of the objects of $base (see
-     * getAttributeNode()), if it is only known when rendering.
-     *
-     * @psalm-pure
-     */
-    private static function getAttributeNameNode(string $base, string $attribute): DataFlowNode
-    {
-        return DataFlowNode::getForPropertyFetch($base.'.'.$attribute.' name');
-    }
-
-    /**
-     * The node of what Twig gives for the chain of attributes $path (see getAttributePath()) from an object of $class.
-     *
-     * For an attribute (`name`, or `name()` for a method call), see Twig's CoreExtension::getAttribute(): a public
-     * property `name`, or else what its public method `name`, or else `getName`, `isName` and `hasName`, return, as
-     * for a PHP call (see getMethodReturns()), or else what its `__call` returns. A magic property may be missing, so
-     * the methods are also called for it. But for a method call, also what its `offsetGet` returns, if it is an
-     * ArrayAccess, and what its `__get` returns, unless it has a public property `name` (see getMagicMethods()). Also
-     * what the providers give (see addAttributeProvider()). For a key read, `name{}`, only what `offsetGet` returns.
-     *
-     * For a chain, `name.next`, what Twig gives for `next` from the objects of the classes `name` is declared to give
-     * (see getAttributeClasses()), as for a PHP fetch on what a property or a call gives. In a chain, `name[]` stands
-     * for the items of what `name` gives, which a loop over it gives (see getTemplateReads()). An attribute of an
-     * unknown type gives none: the template then only fetches `next` from what `name` gives (see PrintNodeAnalyzer).
-     *
-     * Null if Twig gives none of them. The property of a class specialized by instance gives none: what an object of it
-     * holds is in the object, which the variable holds.
-     *
-     * @param non-empty-list<string> $path
-     */
-    private static function getObjectAttribute(Codebase $codebase, TaintFlowGraph $graph, string $class, array $path): ?DataFlowNode
-    {
-        $attribute = implode('.', $path);
-        $key = strtolower($class).' '.$attribute;
-        if (\array_key_exists($key, self::$objectAttributes)) {
-            return self::$objectAttributes[$key];
-        }
-
-        try {
-            $storage = $codebase->classlike_storage_provider->get($class);
-        } catch (\InvalidArgumentException) {
-            return self::$objectAttributes[$key] = null;
-        }
-
-        $sources = [];
-        $isProperty = false;
-        [$name, $isMethodCall, $isKey] = self::parseAttribute($attribute);
-        $rest = \array_slice($path, 1);
-        if ([] !== $rest) {
-            foreach (self::getAttributeClasses($codebase, $graph, $storage, $path[0]) as $attributeClass) {
-                $source = self::getObjectAttribute($codebase, $graph, $attributeClass, $rest);
-                if (null !== $source) {
-                    $sources[] = $source;
-                }
-            }
-        } elseif (null === $name && !$isKey) {
-            // any of its public properties and methods
-            foreach (self::getPublicAttributes($codebase, $storage) as $publicAttribute) {
-                $source = self::getObjectAttribute($codebase, $graph, $storage->name, [$publicAttribute]);
-                if (null !== $source) {
-                    $sources[] = $source;
-                }
-            }
-        } elseif (null !== $name && !$isKey) {
-            $isProperty = !$isMethodCall && null !== self::getPublicProperty($codebase, $storage, $name);
-            if (!$isMethodCall && !$storage->specialize_instance && ($isProperty || isset($storage->pseudo_property_get_types['$'.$name]))) {
-                // the node of the property a PHP fetch on an object of the class reads
-                $propertyNode = DataFlowNode::getForPropertyFetch($storage->name.'::$'.$name);
-                $graph->addNode($propertyNode);
-                $sources[] = $propertyNode;
-            }
-
-            foreach ($isProperty ? [] : self::getAttributeMethods($codebase, $storage, $name) as [$methodName, $declaringMethodId, $method]) {
-                $sources = [...$sources, ...self::getMethodReturns($codebase, $graph, $storage, $methodName, $declaringMethodId, $method)];
-            }
-        }
-
-        foreach ([] === $rest ? self::getMagicMethods($codebase, $storage, $attribute) : [] as [$methodName, $declaringMethodId, $method]) {
-            $sources = [
-                ...$sources,
-                ...self::getMethodReturns($codebase, $graph, $storage, $methodName, $declaringMethodId, $method),
-                ...self::getMagicReads($codebase, $graph, $storage, $methodName, $method, $attribute),
-            ];
-        }
-
-        foreach ([] === $rest ? self::getProvidedAttributes($codebase, $graph, $storage, $attribute) : [] as [$source]) {
-            $graph->addNode($source);
-            $sources[] = $source;
-        }
-
-        if ([] === $sources) {
-            return self::$objectAttributes[$key] = null;
-        }
-
-        if ($isProperty && 1 === \count($sources)) {
-            return self::$objectAttributes[$key] = $sources[0];
-        }
-
-        $node = DataFlowNode::getForPropertyFetch($storage->name.'.'.$attribute);
-        $graph->addNode($node);
-        foreach ($sources as $source) {
-            $graph->addPath($source, $node, 'arg');
-        }
-
-        return self::$objectAttributes[$key] = $node;
-    }
-
-    /**
-     * The attributes Twig may give for an attribute of an object of the class of $storage whose name is only known
-     * when rendering (see getObjectAttribute()): `name` for each public property and magic property, `name()` for
-     * each public method (see getAttributePath()).
-     *
-     * @return list<string>
-     */
-    private static function getPublicAttributes(Codebase $codebase, ClassLikeStorage $storage): array
-    {
-        $attributes = [];
-        foreach ($storage->declaring_property_ids as $name => $_) {
-            if (null !== self::getPublicProperty($codebase, $storage, $name)) {
-                $attributes[] = self::escapeAttributeName($name);
-            }
-        }
-
-        foreach ($storage->pseudo_property_get_types as $name => $_) {
-            $attributes[] = self::escapeAttributeName(ltrim($name, '$'));
-        }
-
-        foreach ($storage->declaring_method_ids as $methodName => $declaringMethodId) {
-            if (ClassLikeAnalyzer::VISIBILITY_PUBLIC === $codebase->methods->getStorage($declaringMethodId)->visibility) {
-                $attributes[] = $methodName.'()';
-            }
-        }
-
-        return array_values(array_unique($attributes));
-    }
-
-    /**
-     * The public, non-static property $name of the class of $storage, which Twig reads for the attribute `name`.
-     *
-     * @psalm-capabilities read-props
-     */
-    private static function getPublicProperty(Codebase $codebase, ClassLikeStorage $storage, string $name): ?PropertyStorage
-    {
-        $declaringClass = $storage->declaring_property_ids[$name] ?? null;
-        $property = null === $declaringClass ? null : $codebase->classlike_storage_provider->get($declaringClass)->properties[$name] ?? null;
-
-        return null !== $property && ClassLikeAnalyzer::VISIBILITY_PUBLIC === $property->visibility && !$property->is_static ? $property : null;
-    }
-
-    /**
-     * The public methods Twig may call for the attribute `name` of an object of the class of $storage: `name`, or
-     * else `getName`, `isName` and `hasName`. With their lowercase name and the id of the method declaring them.
-     *
-     * @return list<array{lowercase-string, MethodIdentifier, MethodStorage}>
-     *
-     * @psalm-capabilities read-props
-     */
-    private static function getAttributeMethods(Codebase $codebase, ClassLikeStorage $storage, string $name): array
-    {
-        $name = strtolower($name);
-        $methods = [];
-        foreach ([$name, 'get'.$name, 'is'.$name, 'has'.$name] as $methodName) {
-            $declaringMethodId = $storage->declaring_method_ids[$methodName] ?? null;
-            $method = null === $declaringMethodId ? null : $codebase->methods->getStorage($declaringMethodId);
-            if (null === $declaringMethodId || null === $method || ClassLikeAnalyzer::VISIBILITY_PUBLIC !== $method->visibility) {
-                continue;
-            }
-
-            $methods[] = [$methodName, $declaringMethodId, $method];
-            if ($name === $methodName) {
-                break;
-            }
-        }
-
-        return $methods;
-    }
-
-    /**
-     * The magic methods Twig may call for the attribute $attribute of a chain (see getAttributePath()) of an object of
-     * the class of $storage: but for a method call, `offsetGet`, which Twig calls first for an ArrayAccess having the
-     * key, and, but for a key read too, `__get`, unless it has a public property of the name, and `__call`, if it has no
-     * such property and no method Twig calls for the attribute (see getAttributeMethods()). Twig only calls `__get` if
-     * `__isset` says there is the property, so not for a class without it whose descendants don't have it either. With
-     * their lowercase name and the id of the method declaring them.
-     *
-     * @return list<array{lowercase-string, MethodIdentifier, MethodStorage}>
-     */
-    private static function getMagicMethods(Codebase $codebase, ClassLikeStorage $storage, string $attribute): array
-    {
-        [$name, $isMethodCall, $isKey] = self::parseAttribute($attribute);
-        $isProperty = null !== $name && !$isMethodCall && !$isKey && null !== self::getPublicProperty($codebase, $storage, $name);
-
-        $methodNames = [];
-        if (!$isMethodCall && self::isArrayAccess($storage)) {
-            $methodNames[] = 'offsetget';
-        }
-
-        if (!$isMethodCall && !$isKey && !$isProperty && isset($storage->declaring_method_ids['__get']) && self::hasIsset($storage)) {
-            $methodNames[] = '__get';
-        }
-
-        if (!$isKey && !$isProperty && (null === $name || [] === self::getAttributeMethods($codebase, $storage, $name))) {
-            $methodNames[] = '__call';
-        }
-
-        $methods = [];
-        foreach ($methodNames as $methodName) {
-            $declaringMethodId = $storage->declaring_method_ids[$methodName] ?? null;
-            if (null !== $declaringMethodId) {
-                $methods[] = [$methodName, $declaringMethodId, $codebase->methods->getStorage($declaringMethodId)];
-            }
-        }
-
-        return $methods;
-    }
-
-    /**
-     * Whether the objects of the class or of the interface of $storage are ArrayAccess ones.
-     *
-     * @psalm-mutation-free
-     */
-    private static function isArrayAccess(ClassLikeStorage $storage): bool
-    {
-        return 'arrayaccess' === strtolower($storage->name) || isset($storage->class_implements['arrayaccess']) || isset($storage->parent_interfaces['arrayaccess']);
-    }
-
-    /**
-     * Whether the class of $storage, or one extending it, has a method `__isset`.
-     */
-    private static function hasIsset(ClassLikeStorage $storage): bool
-    {
-        foreach ([$storage, ...self::getDescendants($storage->name)] as $class) {
-            if (isset($class->declaring_method_ids['__isset'])) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * The nodes of what $method, the magic method $methodName of the class of $storage, gives for the attribute
-     * $attribute, its first argument, by its `@psalm-flow` annotations, as Psalm does for a PHP call: what it reads of
-     * the properties of its object (`$this->$name -> return`) and of keyed stores (`Store::$data[$name] -> return`).
-     *
-     * @return list<DataFlowNode>
-     */
-    private static function getMagicReads(Codebase $codebase, TaintFlowGraph $graph, ClassLikeStorage $storage, string $methodName, MethodStorage $method, string $attribute): array
-    {
-        [$name] = self::parseAttribute($attribute);
-        $label = $storage->name.'::'.$methodName.'('.($name ?? self::ANY_ATTRIBUTE).')';
-        $reads = [];
-        foreach ($method->taint_property_reads as $read) {
-            $property = DataFlowNode::getForPropertyFetch($label.' property');
-            // a property whose name the analysis can't tell can be any of them
-            $names = null !== $name && 0 === $read['name'] ? [$name] : [$name ?? self::ANY_ATTRIBUTE, ...array_keys($storage->declaring_property_ids), ...array_map(
-                static fn (string $pseudoProperty): string => ltrim($pseudoProperty, '$'),
-                array_keys($storage->pseudo_property_get_types),
-            )];
-            foreach (array_unique($names) as $propertyName) {
-                ReceiverPropertyTaints::addReadOfThis($codebase, $graph, $storage->name, $propertyName, $property, new PsalmContext());
-            }
-
-            $node = DataFlowNode::getForPropertyFetch($label.' property '.$read['path_type']);
-            $graph->addNode($node);
-            $graph->addPath($property, $node, $read['path_type']);
-            $reads[$node->id] = $node;
-        }
-
-        foreach ($method->taint_store_reads as $read) {
-            $node = DataFlowNode::getForPropertyFetch($label.' store '.$read['store'].' '.$read['path_type']);
-            $graph->addNode($node);
-            TaintStore::addRead($graph, $read['store'], [null !== $name && 0 === $read['key'] ? [true, $name] : [false, '']], $node, $read['path_type']);
-            $reads[$node->id] = $node;
-        }
-
-        return array_values($reads);
-    }
-
-    /**
-     * Makes the attributes Twig reads of objects also give what $provider gives for them: what Twig reads through code
-     * the analysis can't follow, like a magic `__get` calling a method named after the attribute.
-     *
-     * @param class-string<AttributeProviderInterface> $provider
      *
      * @psalm-api
      */
-    public static function addAttributeProvider(string $provider): void
+    public static function taintTemplateVariableAttributes(Codebase $codebase, string $templateName, string $variableName, Union $type): void
     {
-        self::$attributeProviders[$provider] = true;
+        if (null !== $codebase->taint_flow_graph) {
+            TemplateEvaluator::evaluate($codebase, $codebase->taint_flow_graph, TemplateFileAnalyzer::getEnvironment($codebase), $templateName, [$variableName => $type]);
+        }
     }
 
     /**
-     * What the providers give for the attribute $attribute of a chain (see getAttributePath()) of an object of the class
-     * of $storage, or of any class if it is null (see AttributeProviderInterface). An ArrayAccess gives for a key what
-     * they give for the attribute of its name.
-     *
-     * @return list<array{DataFlowNode, Union|null}>
+     * Gives the attributes of the objects of the variables the template reads what Twig gives for them from the values
+     * of $context, the type of the context it is rendered with (see taintTemplateVariableAttributes()): a variable whose
+     * key the analysis can't tell can be any of the values it can't tell the keys of.
      */
-    private static function getProvidedAttributes(Codebase $codebase, TaintFlowGraph $graph, ?ClassLikeStorage $storage, string $attribute): array
+    public static function taintTemplateContextAttributes(Codebase $codebase, string $templateName, Union $context): void
     {
-        [$name, $isMethodCall, $isKey] = self::parseAttribute($attribute);
-        if ($isKey && null !== $storage && !self::isArrayAccess($storage)) {
-            return [];
+        if (null === $codebase->taint_flow_graph) {
+            return;
         }
 
-        $sources = [];
-        foreach (self::$attributeProviders as $provider => $_) {
-            $sources = [...$sources, ...$provider::getAttributeSources($codebase, $graph, $storage, ($name ?? self::ANY_ATTRIBUTE).($isMethodCall ? '()' : ''))];
+        foreach (ObjectAttributes::getAtomics($codebase, $context) as $atomic) {
+            [$keyed, $others] = match (true) {
+                $atomic instanceof TKeyedArray => [$atomic->properties, $atomic->fallback_params[1] ?? null],
+                $atomic instanceof TArray || $atomic instanceof TIterable => [[], $atomic->type_params[1]],
+                $atomic instanceof TClassStringMap => [[], $atomic->value_param],
+                default => [[], null],
+            };
+            TemplateEvaluator::evaluate($codebase, $codebase->taint_flow_graph, TemplateFileAnalyzer::getEnvironment($codebase), $templateName, $keyed, $others);
         }
-
-        return $sources;
-    }
-
-    /**
-     * The classes of the objects Twig gives for the attribute $attribute of a chain (see getAttributePath()) of an
-     * object of the class of $storage (see getObjectAttribute()): those of the declared type of the public property,
-     * or else of the magic property and of the declared return types of the methods, those of the declared return
-     * types of the magic methods and of the types the providers give. A template parameter stands for the classes of
-     * its bound. For `name[]`, the classes of the items of these types (see getItemTypes()). None if
-     * there are more than MAX_CALLED_METHODS of them: the attributes of what the attribute gives are then only what is
-     * fetched from it.
-     *
-     * @return list<string>
-     */
-    private static function getAttributeClasses(Codebase $codebase, TaintFlowGraph $graph, ClassLikeStorage $storage, string $attribute): array
-    {
-        $key = strtolower($storage->name).' '.$attribute;
-        if (isset(self::$attributeClasses[$key])) {
-            return self::$attributeClasses[$key];
-        }
-
-        $isItem = str_ends_with($attribute, '[]');
-        $attribute = $isItem ? substr($attribute, 0, -2) : $attribute;
-        [$name, $isMethodCall, $isKey] = self::parseAttribute($attribute);
-
-        $classes = [];
-        $types = [];
-        $property = null === $name || $isMethodCall || $isKey ? null : self::getPublicProperty($codebase, $storage, $name);
-        if (null !== $property) {
-            $types = [$property->type];
-        } elseif (null === $name && !$isKey) {
-            // those of any of its public properties and methods
-            foreach (self::getPublicAttributes($codebase, $storage) as $publicAttribute) {
-                $classes = [...$classes, ...self::getAttributeClasses($codebase, $graph, $storage, $publicAttribute.($isItem ? '[]' : ''))];
-            }
-        } elseif (null !== $name && !$isKey) {
-            $types = [$isMethodCall ? null : ($storage->pseudo_property_get_types['$'.$name] ?? null)];
-            foreach (self::getAttributeMethods($codebase, $storage, $name) as [, , $method]) {
-                $types[] = $method->return_type;
-            }
-        }
-
-        foreach (self::getMagicMethods($codebase, $storage, $attribute) as [, , $method]) {
-            $types[] = $method->return_type;
-        }
-
-        $types = [...$types, ...array_column(self::getProvidedAttributes($codebase, $graph, $storage, $attribute), 1)];
-        $classes = array_values(array_unique([...$classes, ...self::getTypesClasses($codebase, $types, $isItem)]));
-
-        return self::$attributeClasses[$key] = self::MAX_CALLED_METHODS < \count($classes) ? [] : $classes;
-    }
-
-    /**
-     * The classes of the objects of $types, or of the items of $types if $isItem (see getItemTypes()).
-     *
-     * @param list<Union|null> $types
-     *
-     * @return list<string>
-     */
-    private static function getTypesClasses(Codebase $codebase, array $types, bool $isItem): array
-    {
-        $classes = [];
-        foreach ($types as $type) {
-            foreach (null === $type ? [] : ($isItem ? self::getItemTypes($codebase, $type) : [$type]) as $objectsType) {
-                $classes = [...$classes, ...self::getObjectClasses($objectsType)];
-            }
-        }
-
-        return $classes;
-    }
-
-    /**
-     * The types of the items of the arrays, the iterables and the traversable objects of $type, which a loop over it
-     * gives: for a traversable object, the type parameter its class gives the TValue of Traversable (see
-     * getTraversableValueType()).
-     *
-     * @return list<Union>
-     */
-    private static function getItemTypes(Codebase $codebase, Union $type): array
-    {
-        $items = [];
-        foreach ($type->getAtomicTypes() as $atomic) {
-            if ($atomic instanceof TArray || $atomic instanceof TIterable) {
-                $items[] = $atomic->type_params[1];
-            } elseif ($atomic instanceof TKeyedArray) {
-                $items[] = $atomic->getGenericValueType();
-            } elseif ($atomic instanceof TGenericObject && $codebase->classOrInterfaceExists($atomic->value)
-                && ($codebase->classExtendsOrImplements($atomic->value, \Traversable::class) || $codebase->interfaceExtends($atomic->value, \Traversable::class))) {
-                $value = self::getTraversableValueType($codebase, $atomic);
-                if (null !== $value) {
-                    $items[] = $value;
-                }
-            }
-        }
-
-        return $items;
-    }
-
-    /**
-     * The type $object, of a class implementing Traversable, gives the TValue of Traversable: the type parameter of
-     * the class it stands for, or the type its class gives it. Not merely its last type parameter, which can be a
-     * purity template (`ArrayIterator<TKey, TValue, TStorage>`).
-     *
-     * @psalm-capabilities read-props
-     */
-    private static function getTraversableValueType(Codebase $codebase, TGenericObject $object): ?Union
-    {
-        $storage = $codebase->classlike_storage_provider->get($object->value);
-        $class = $storage->name;
-        $name = 'TValue';
-        if ('traversable' !== strtolower($class)) {
-            $value = $storage->template_extended_params['Traversable']['TValue'] ?? null;
-            // what the classes it extends give it, down to a type parameter of its own
-            while (null !== $value) {
-                $atomics = $value->getAtomicTypes();
-                $parameter = 1 === \count($atomics) ? reset($atomics) : null;
-                if (!$parameter instanceof TTemplateParam) {
-                    return $value;
-                }
-
-                if (strtolower($parameter->defining_class) === strtolower($class)) {
-                    $name = $parameter->param_name;
-                    break;
-                }
-
-                $extended = $storage->template_extended_params[$parameter->defining_class][$parameter->param_name] ?? null;
-                if (null === $extended || $extended === $value) {
-                    return $value;
-                }
-                $value = $extended;
-            }
-
-            if (null === $value) {
-                return null;
-            }
-        }
-
-        $offset = array_search($name, array_keys($storage->template_types ?? []), true);
-
-        return false === $offset ? null : $object->type_params[$offset] ?? null;
-    }
-
-    /**
-     * The classes of the objects of $type, and of the bounds of its template parameters.
-     *
-     * @return list<string>
-     *
-     * @psalm-pure
-     */
-    private static function getObjectClasses(Union $type): array
-    {
-        $classes = [];
-        foreach ($type->getAtomicTypes() as $atomic) {
-            if ($atomic instanceof TTemplateParam) {
-                $classes = [...$classes, ...self::getObjectClasses($atomic->as)];
-            } elseif ($atomic instanceof TNamedObject) {
-                $classes[] = $atomic->value;
-            }
-        }
-
-        return $classes;
-    }
-
-    /**
-     * The nodes of what a PHP call of the method $methodName on an object of the class of $storage returns: those of
-     * the method and of its overrides. If there are more than MAX_CALLED_METHODS of them, the overrides return through a
-     * node all the attributes calling the method share: linking each of them to the bodies of many classes makes the
-     * resolution of the taint graph explode.
-     *
-     * A method whose calls Psalm specializes returns to each PHP call what that call gives it (see
-     * getCallSpecialization()), so the attribute takes its return specialized to a call of its own: at the
-     * declaration of the method, where there is no PHP call, and which no argument is given to. It returns what the
-     * method returns of its own, without what the PHP calls give the method. The call of a template gives its
-     * arguments to the method through a call specialized to it (see getMethodCallTaintDestination()).
-     *
-     * @return non-empty-list<DataFlowNode>
-     */
-    private static function getMethodReturns(Codebase $codebase, TaintFlowGraph $graph, ClassLikeStorage $storage, string $methodName, MethodIdentifier $declaringMethodId, MethodStorage $method): array
-    {
-        $key = $storage->name.'::'.$methodName;
-        if (isset(self::$methodReturns[$key])) {
-            return self::$methodReturns[$key];
-        }
-
-        $casedName = $method->cased_name ?? $methodName;
-        $specialization = self::getCallSpecialization($codebase, $graph, $method, $method->location);
-        $return = DataFlowNode::getForMethodReturn($storage->name.'::'.$casedName, $method, $specialization);
-        $graph->addNode($return);
-        if (strtolower($storage->name) !== strtolower($declaringMethodId->fq_class_name)) {
-            // an inherited method, linked like Psalm links it for a PHP call
-            $declaringReturn = DataFlowNode::getForMethodReturn($codebase->methods->getCasedMethodId($declaringMethodId), $method, $specialization);
-            $graph->addNode($declaringReturn);
-            $graph->addPath($declaringReturn, $return, 'parent');
-        }
-
-        $overrides = [];
-        foreach (self::getOverrides($storage, $methodName) as $overrideId => $override) {
-            $overrides[] = $overrideReturn = DataFlowNode::getForMethodReturn($overrideId, $override, self::getCallSpecialization($codebase, $graph, $override, $override->location));
-            $graph->addNode($overrideReturn);
-        }
-
-        if (self::MAX_CALLED_METHODS <= \count($overrides)) {
-            $shared = DataFlowNode::getForPropertyFetch($storage->name.'::'.$casedName.' overrides');
-            $graph->addNode($shared);
-            foreach ($overrides as $overrideReturn) {
-                $graph->addPath($overrideReturn, $shared, 'arg');
-            }
-            $overrides = [$shared];
-        }
-
-        return self::$methodReturns[$key] = [$return, ...$overrides];
-    }
-
-    /**
-     * The methods $methodName of the classes extending or implementing the class of $storage, by method id.
-     *
-     * @return array<string, MethodStorage>
-     */
-    private static function getOverrides(ClassLikeStorage $storage, string $methodName): array
-    {
-        $overrides = [];
-        foreach ($storage->final ? [] : self::getDescendants($storage->name) as $descendant) {
-            $override = $descendant->methods[$methodName] ?? null;
-            if (null !== $override && !$override->abstract) {
-                $overrides[$descendant->name.'::'.($override->cased_name ?? $methodName)] = $override;
-            }
-        }
-
-        return $overrides;
-    }
-
-    /**
-     * The classes extending or implementing $class.
-     *
-     * @return list<ClassLikeStorage>
-     */
-    private static function getDescendants(string $class): array
-    {
-        if (null === self::$descendants) {
-            self::$descendants = [];
-            foreach (ClassLikeStorageProvider::getAll() as $storage) {
-                foreach ([...$storage->parent_classes, ...$storage->class_implements] as $ancestor => $_) {
-                    self::$descendants[$ancestor][] = $storage;
-                }
-            }
-        }
-
-        return self::$descendants[strtolower($class)] ?? [];
     }
 
     /**
@@ -3318,329 +2359,6 @@ final class Context
     private static function getForTemplateIncludedContext(string $templateName): DataFlowNode
     {
         return DataFlowNode::getForPropertyFetch(strtolower($templateName).'#_context#included');
-    }
-
-    /**
-     * The variables a template reads from the context it is rendered with: those it reads, and those the templates it
-     * gives its context to read (by `include`, `embed`, `extends` or `include()`). A variable it also sets is one of
-     * them, as it may read it before. Also the chains of attributes of variables these templates read (see
-     * getAttributePath()): `[name]` for `variable.name`, `[name()]` for `variable.name(...)`, `[name(), next]` for
-     * `variable.name(...).next`. Through a variable set to a chain, or looping over one, they are chains of the
-     * variable of the chain: `[manager, name]` for `{% set m = variable.manager %}{{ m.name }}`, and `[items[], name]`
-     * for `{% for i in variable.items %}{{ i.name }}{% endfor %}`, `items[]` standing for the items of what `items`
-     * gives (see taintAssignmentFromSources()). So are the chains a template it gives such a variable to reads, by its
-     * context or by a key of `with`: `[items[], name]` for `{% for i in variable.items %}{% include 'part' %}{% endfor %}`
-     * if `part` reads `i.name`, and also those of the items of the chain, as the included template may loop over the
-     * variable: `[users, name]` and `[users[], name]` for `{% include 'part' with {users: variable.users} %}` if `part`
-     * reads `u.name` in `{% for u in users %}`. So are the chains a macro of the template reads of the objects of
-     * the chains its calls give it: `[users, name]` and `[users[], name]` for `{{ _self.list(variable.users) }}` if
-     * `list` reads `u.name` in `{% for u in users %}`. The template is read as a whole: a variable stands for any
-     * chain it is set to, wherever it is read.
-     *
-     * @return array{variables: list<string>, attributes: list<non-empty-list<string>>}
-     */
-    private static function getTemplateReads(Environment $twig, string $templateName): array
-    {
-        if (isset(self::$templateReads[$templateName])) {
-            return self::$templateReads[$templateName];
-        }
-
-        // a template including itself reads nothing else
-        self::$templateReads[$templateName] = ['variables' => [], 'attributes' => []];
-
-        try {
-            $tree = $twig->parse($twig->tokenize($twig->getLoader()->getSourceContext($templateName)));
-        } catch (Error) {
-            // a template the analysis can't find, as the loader has no namespaces, or can't parse, which its own analysis
-            // reports (see TemplateFileAnalyzer::analyze())
-            return self::$templateReads[$templateName];
-        }
-
-        $read = [];
-        $attributes = [];
-        /** @var array<string, array<string, non-empty-list<string>>> $chains variable set by the template => the chains of attributes of other variables it is set to or loops over */
-        $chains = [];
-        /** @var array<array-key, ModuleNode> $embeddedTemplates the templates embedded in the templates read, by index: each one is read where its `embed` displays it */
-        $embeddedTemplates = [];
-        /** @var list<Node> $macroArguments the arguments of the calls of the macros of the template */
-        $macroArguments = [];
-        $imports = self::getMacroImports($tree, $templateName);
-        $macros = [];
-        foreach ($tree->hasNode('macros') ? $tree->getNode('macros') : [] as $macro) {
-            if ($macro instanceof MacroNode) {
-                $macros[(string) $macro->getAttribute('name')] = $macro;
-            }
-        }
-        self::$templateMacros[$templateName] = $macros;
-        /**
-         * The chains of attributes of variables of the context giving the objects of $value, a variable or a chain of
-         * attributes of one: those giving the objects of the variable, followed by the chain.
-         *
-         * @return list<list<string>>
-         */
-        $getChains = static function (Node $value) use (&$chains): array {
-            $objects = self::getObjectsPath($value);
-
-            return null === $objects ? [] : array_map(
-                static fn (array $prefix): array => [...$prefix, ...$objects[1]],
-                [[], ...array_values($chains[(string) $objects[0]->getAttribute('name')] ?? [])],
-            );
-        };
-        /**
-         * Reads the chains $paths of the objects the chains $prefixes give.
-         *
-         * @param iterable<list<string>>       $prefixes
-         * @param list<non-empty-list<string>> $paths
-         */
-        $addAttributes = static function (iterable $prefixes, array $paths) use (&$attributes): void {
-            foreach ($prefixes as $prefix) {
-                foreach ($paths as $path) {
-                    $chain = [...$prefix, ...$path];
-                    if (\count($chain) <= self::MAX_ATTRIBUTE_DEPTH) {
-                        $attributes[implode('.', $chain)] = $chain;
-                    }
-                }
-            }
-        };
-        /**
-         * Reads the chains $paths an included template reads of the objects the chains $prefixes give, and of their
-         * items: the template may loop over a variable it is given (see includeTemplate()).
-         *
-         * @param iterable<list<string>>       $prefixes
-         * @param list<non-empty-list<string>> $paths
-         */
-        $addIncludedAttributes = static function (iterable $prefixes, array $paths) use ($addAttributes): void {
-            foreach ($prefixes as $prefix) {
-                $addAttributes([$prefix], $paths);
-                if ([] !== $prefix) {
-                    $prefix[] = array_pop($prefix).'[]';
-                    $addAttributes([$prefix], $paths);
-                }
-            }
-        };
-        $assign = static function (Node $variable, Node $value, bool $isItem) use (&$chains, $getChains): void {
-            if (!$variable instanceof NameExpression) {
-                return;
-            }
-
-            foreach ($getChains($value) as $chain) {
-                // a variable set to a variable, or looping over one, has its attributes: only a chain is a prefix, if
-                // it leaves room for one more attribute
-                if ([] === $chain || self::MAX_ATTRIBUTE_DEPTH <= \count($chain)) {
-                    continue;
-                }
-
-                if ($isItem) {
-                    $chain[] = array_pop($chain).'[]';
-                }
-
-                $chains[(string) $variable->getAttribute('name')][implode('.', $chain)] = $chain;
-            }
-        };
-        $collect = static function (Node $node) use (&$collect, &$read, &$chains, &$embeddedTemplates, &$macroArguments, $getChains, $addAttributes, $addIncludedAttributes, $assign, $twig, $imports, $templateName): void {
-            if ($node instanceof NameExpression && !$node instanceof AssignNameExpression) {
-                $read[(string) $node->getAttribute('name')] = true;
-            }
-
-            if ($node instanceof SetNode && !$node->getAttribute('capture')) {
-                // like TaintAnalysisVisitor, several names are given one value each, a single name the whole value
-                $names = $node->getNode('names');
-                $values = 1 < \count($names) ? iterator_to_array($node->getNode('values')) : [$node->getNode('values')];
-                foreach ($names as $i => $name) {
-                    if (isset($values[$i])) {
-                        $assign($name, $values[$i], false);
-                    }
-                }
-            }
-
-            if ($node instanceof ForNode) {
-                $assign($node->getNode('value_target'), $node->getNode('seq'), true);
-            }
-
-            // the parameters of an arrow function given to a call hold the objects of the other arguments of the call,
-            // of the value it filters or tests or of the object it is a method of, and of their items (see
-            // callArrowArguments())
-            $arrows = [];
-            $given = [];
-            foreach (['node', 'left', 'right', 'arguments'] as $name) {
-                $child = $node->hasNode($name) ? $node->getNode($name) : null;
-                foreach (null === $child ? [] : ('arguments' === $name ? $child : [$child]) as $value) {
-                    if ($value instanceof ArrowFunctionExpression) {
-                        $arrows[] = $value;
-                    } else {
-                        $given[] = $value;
-                    }
-                }
-            }
-
-            foreach ($arrows as $arrow) {
-                foreach ($arrow->getNode('names') as $parameter) {
-                    foreach ($given as $value) {
-                        $assign($parameter, $value, true);
-                        $assign($parameter, $value, false);
-                    }
-                }
-            }
-
-            $called = $node instanceof MacroReferenceExpression ? self::getCalledMacro($twig, $node, $imports, $templateName) : null;
-            if (null !== $called) {
-                $arguments = $node->getNode('arguments');
-                foreach ($arguments instanceof ArrayExpression ? $arguments->getKeyValuePairs() : [] as ['value' => $value]) {
-                    // the items of an array unpacked into the arguments are arguments
-                    $unpacked = $value instanceof SpreadUnary ? $value->getNode('node') : null;
-                    $values = $unpacked instanceof ArrayExpression
-                        ? array_column($unpacked->getKeyValuePairs(), 'value')
-                        : [$unpacked ?? $value];
-                    foreach ($values as $argument) {
-                        if ($called[0] === $templateName) {
-                            $macroArguments[] = $argument;
-                        } else {
-                            // a macro of another template reads what that template reads
-                            $addIncludedAttributes($getChains($argument), self::getTemplateReads($twig, $called[0])['attributes']);
-                        }
-                    }
-                }
-            }
-
-            $path = $node instanceof GetAttrExpression ? self::getAttributePath($node) : null;
-            if (null !== $path) {
-                $addAttributes($getChains($path[0]), [$path[1]]);
-            }
-
-            if ($node instanceof ModuleNode) {
-                foreach ($node->getAttribute('embedded_templates') ?? [] as $embeddedTemplate) {
-                    if ($embeddedTemplate instanceof ModuleNode) {
-                        $embeddedTemplates[$embeddedTemplate->getAttribute('index')] = $embeddedTemplate;
-                    }
-                }
-            }
-
-            $embeddedTemplate = $node instanceof EmbedNode ? $embeddedTemplates[$node->getAttribute('index')] ?? null : null;
-            if (null !== $embeddedTemplate) {
-                // the blocks it overrides are displayed here, with the variables of the template
-                $collect($embeddedTemplate);
-            }
-
-            $include = self::getInclude($node, $embeddedTemplate);
-            if (null !== $include) {
-                [$includedTemplateName, $variables, $withContext] = $include;
-                $includedReads = self::getTemplateReads($twig, $includedTemplateName);
-
-                // a variable given by a key of `with` holds the objects of its value
-                $keyed = [];
-                foreach ($variables instanceof ArrayExpression ? $variables->getKeyValuePairs() : [] as ['key' => $key, 'value' => $value]) {
-                    if ($key instanceof ConstantExpression) {
-                        $keyed[(string) $key->getAttribute('value')] = true;
-                        $addIncludedAttributes($getChains($value), $includedReads['attributes']);
-                    }
-                }
-
-                if ($withContext) {
-                    $read += array_fill_keys($includedReads['variables'], true);
-                    $addAttributes([[]], $includedReads['attributes']);
-                    // a variable of this template set to a chain, or looping over one, holds the objects of the chain
-                    foreach ($includedReads['variables'] as $variableName) {
-                        if (!isset($keyed[$variableName])) {
-                            $addIncludedAttributes($chains[$variableName] ?? [], $includedReads['attributes']);
-                        }
-                    }
-                }
-            }
-
-            foreach ($node as $child) {
-                $collect($child);
-            }
-        };
-        $collect($tree);
-
-        // a parameter of a macro holds the objects of the arguments its calls give it: the chains the template reads
-        // are also read from the objects of the chains of the arguments, until there are no new ones of at most
-        // MAX_ATTRIBUTE_DEPTH attributes
-        do {
-            $count = \count($attributes);
-            foreach ($macroArguments as $value) {
-                $addIncludedAttributes($getChains($value), array_values($attributes));
-            }
-        } while (\count($attributes) !== $count);
-
-        return self::$templateReads[$templateName] = [
-            'variables' => array_map('strval', array_keys($read)),
-            'attributes' => array_values($attributes),
-        ];
-    }
-
-    /**
-     * The variable whose objects $value holds, and the chain of attributes of it (see getAttributePath()) giving them:
-     * none for the variable itself. Null if $value is something else. Twig >= 3.15 gives the value of a single `set`
-     * as a list of it.
-     *
-     * @return array{NameExpression, list<string>}|null
-     */
-    private static function getObjectsPath(Node $value): ?array
-    {
-        if (!$value instanceof AbstractExpression && 1 === \count($value)) {
-            $value = $value->getNode('0');
-        }
-
-        if ($value instanceof GetAttrExpression) {
-            return self::getAttributePath($value);
-        }
-
-        return $value instanceof NameExpression && !$value instanceof AssignNameExpression ? [$value, []] : null;
-    }
-
-    /**
-     * The template $node displays, the expression of the variables of `with` it gives it, and whether it gives it the
-     * context of the template: one `include`, `include()` or `embed` include, or that the template extends. That of an
-     * `embed` is the parent of $embeddedTemplate, the template it embeds. Null if $node displays none, or one only
-     * known when rendering.
-     *
-     * @return array{string, Node|null, bool}|null
-     */
-    private static function getInclude(Node $node, ?ModuleNode $embeddedTemplate): ?array
-    {
-        $variables = null;
-        $withContext = true;
-        if ($node instanceof FunctionExpression) {
-            $withContextArgument = self::getArgument($node, 2, 'with_context');
-            $template = 'include' === $node->getAttribute('name') ? self::getArgument($node, 0, 'template') : null;
-            $variables = self::getArgument($node, 1, 'variables');
-            $withContext = !$withContextArgument instanceof ConstantExpression || false !== $withContextArgument->getAttribute('value');
-        } elseif ($node instanceof ModuleNode) {
-            // an embedded template displays its parent where its `embed` is
-            $template = null === $node->getAttribute('index') && $node->hasNode('parent') ? $node->getNode('parent') : null;
-        } elseif ($node instanceof IncludeNode) {
-            $template = $node instanceof EmbedNode
-                ? ($embeddedTemplate?->hasNode('parent') ? $embeddedTemplate->getNode('parent') : null)
-                : $node->getNode('expr');
-            $variables = $node->hasNode('variables') ? $node->getNode('variables') : null;
-            $withContext = !$node->getAttribute('only');
-        } else {
-            $template = null;
-        }
-
-        return $template instanceof ConstantExpression && \is_string($template->getAttribute('value'))
-            ? [$template->getAttribute('value'), $variables, $withContext]
-            : null;
-    }
-
-    /**
-     * The argument of $expression at $position, or named $name.
-     */
-    public static function getArgument(FilterExpression|FunctionExpression|TestExpression $expression, int $position, string $name): ?Node
-    {
-        if (!$expression->hasNode('arguments')) {
-            return null;
-        }
-
-        $arguments = $expression->getNode('arguments');
-        foreach ([(string) $position, $name] as $key) {
-            if ($arguments->hasNode($key)) {
-                return $arguments->getNode($key);
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -3713,5 +2431,17 @@ final class Context
         $end = isset($this->lineOffsets[$line]) ? $this->lineOffsets[$line] - 1 : \strlen($code);
 
         return new CodeLocation\Raw($code, $this->sourceContext->getPath(), $this->sourceContext->getName(), $start, $end);
+    }
+
+    /**
+     * See ObjectAttributes::addAttributeProvider().
+     *
+     * @param class-string<AttributeProviderInterface> $provider
+     *
+     * @psalm-api
+     */
+    public static function addAttributeProvider(string $provider): void
+    {
+        ObjectAttributes::addAttributeProvider($provider);
     }
 }

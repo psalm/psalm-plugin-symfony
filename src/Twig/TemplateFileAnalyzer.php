@@ -92,6 +92,8 @@ final class TemplateFileAnalyzer extends FileAnalyzer
 
         $traverser->traverse($tree);
 
+        // the objects its functions give don't depend on what it is rendered with
+        TemplateEvaluator::evaluate($codebase, $taint, $twig, $local_file_name, []);
         $twigContext->taintUnassignedVariables($local_file_name);
         $twigContext->taintSinks($local_file_name);
     }

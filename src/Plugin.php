@@ -2,6 +2,7 @@
 
 namespace Psalm\SymfonyPsalmPlugin;
 
+use Composer\InstalledVersions;
 use Doctrine\Common\Annotations\AnnotationRegistry;
 use Psalm\Exception\ConfigException;
 use Psalm\Plugin\PluginEntryPointInterface;
@@ -95,7 +96,10 @@ final class Plugin implements PluginEntryPointInterface, PluginFixableIssuesInte
         ServiceLocatorHandler::init(null);
         $registration->registerHooksFromClass(AutowireCallableHandler::class);
         AutowireCallableHandler::init(null);
-        $registration->registerHooksFromClass(ValidatorRegexTaintHandler::class);
+        // Without its package, the handler finds no call to look at, yet it would still run after every expression
+        if (InstalledVersions::isInstalled('symfony/validator')) {
+            $registration->registerHooksFromClass(ValidatorRegexTaintHandler::class);
+        }
         $registration->registerHooksFromClass(LiveComponentHandler::class);
         $registration->registerHooksFromClass(AiTemplateVariablesHandler::class);
 
@@ -188,7 +192,10 @@ final class Plugin implements PluginEntryPointInterface, PluginFixableIssuesInte
 
             AnalyzedTemplatesTainter::addRenderMethod($method[0], $method[1], $templateArgument, $contextArgument, $templateDirectoryArgument);
         }
-        $registration->registerHooksFromClass(AnalyzedTemplatesTainter::class);
+        // Without Twig, no template is rendered, yet the handler would still run after every expression and method call
+        if (InstalledVersions::isInstalled('twig/twig')) {
+            $registration->registerHooksFromClass(AnalyzedTemplatesTainter::class);
+        }
         foreach ($config->twigConstant ?? [] as $constant) {
             $name = trim((string) ($constant['name'] ?? ''));
             if ('' === $name) {

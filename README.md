@@ -248,6 +248,7 @@ final class AppExtension extends AbstractExtension
 - `html`, `html_attr`, `js` and `css` remove `html` and `has_quotes`; `url` also removes `url_component` and `header`. A custom strategy goes through the escaper a `setEscaper()` call in the scanned PHP files registers.
 - `attribute(item, name)` with a name only known when rendering may call any public method of `item`, and gives the name to its magic methods.
 - An attribute that isn't a public property or a method of its object, like `user.name`, gives what `offsetGet()`, `__get()` (if there is an `__isset()`, without which Twig doesn't call it) or `__call()` returns; `user['name']` only what `offsetGet()` returns.
+- A macro or a template calling itself is followed until it is given types it was already given. If it is given others each time, like an ever deeper array, arrays are not followed beyond the 8th call, and generic objects keep only their class.
 - In an included template, a `needs_context` callable gets the including template's context (unless `only`) and the `with` variables.
 - `AddTaintsInterface` and `RemoveTaintsInterface` handlers (like Psalm's own for `json_encode()` and `htmlspecialchars()`) get the call's PHP counterpart: a `FuncCall`, `StaticCall` or `MethodCall` with the template's literal arguments.
 
