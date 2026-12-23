@@ -187,7 +187,10 @@ Feature: Messenger Envelope
   Scenario: Message can be any object
     Given I have the following code
       """
-      /** @psalm-suppress UnusedParam */
+      /**
+       * @param Envelope<object> $envelope
+       * @psalm-suppress UnusedParam
+       */
       function foo(Envelope $envelope): void {};
       foo($envelope);
       """

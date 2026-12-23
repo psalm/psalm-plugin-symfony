@@ -10,6 +10,7 @@ Feature: Form getErrors return type provider
 
       use Symfony\Component\Form\FormInterface;
 
+      /** @param FormInterface<mixed> $form */
       function foo(FormInterface $form): array
       {
           $messages = [];
@@ -51,6 +52,7 @@ Feature: Form getErrors return type provider
 
       use Symfony\Component\Form\FormInterface;
 
+      /** @param FormInterface<mixed> $form */
       function foo(FormInterface $form): array
       {
           $messages = [];
