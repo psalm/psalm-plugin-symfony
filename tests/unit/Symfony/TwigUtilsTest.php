@@ -80,6 +80,7 @@ class TwigUtilsTest extends TestCase
     {
         /** @var Config $config */
         $config = (function () { return new self(); })->bindTo(null, Config::class)();
+        $config->base_dir = (string) getcwd();
         $config->eventDispatcher->registerClass(get_class($hook));
 
         $projectAnalyzer = new ProjectAnalyzer($config, new Providers(new FileProvider()));
