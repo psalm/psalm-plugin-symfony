@@ -89,7 +89,8 @@ jobs:
 
       # .github/acceptance-matrix.json lists the PHP and Symfony combinations. Pull requests and pushes run the
       # "always" ones (the lowest and the highest PHP version of every Symfony version). Scheduled and manual runs
-      # add the "scheduled-only" ones, then every combination is split into the configured number of shards.
+      # add the "scheduled-only" ones. Every combination is split into the configured number of shards (jobs), and every
+      # shard runs its tests in the configured number of processes.
       - name: "Build the Tests matrix"
         id: matrix
         env:
@@ -97,8 +98,9 @@ jobs:
         run: |
           matrix="$(jq --compact-output --arg event "$EVENT_NAME" '
             .shards as $shards
+            | .processes as $processes
             | (.always + (if $event == "schedule" or $event == "workflow_dispatch" then ."scheduled-only" else [] end))
-            | {include: [.[] | . as $combination | range(1; $shards + 1) | $combination + {shard: ., shards: $shards}]}
+            | {include: [.[] | . as $combination | range(1; $shards + 1) | $combination + {shard: ., shards: $shards, processes: $processes}]}
           ' .github/acceptance-matrix.json)"
           echo "$matrix" | jq .
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
@@ -144,10 +146,12 @@ jobs:
       - name: "Run acceptance tests with codeception"
         env:
           SYMFONY_VERSION: ${{ matrix.symfony-version }}
-          SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
+          PROCESSES: ${{ matrix.processes }}
         run: |
           major="${SYMFONY_VERSION%%.*}"
-          vendor/bin/codecept run -v -g symfony-common -g "symfony-${SYMFONY_VERSION}" -g "symfony-${major}" --shard "$SHARD"
+          bash bin/ci/run-acceptance-tests.sh "$SHARD" "$SHARDS" "$PROCESSES" -v -g symfony-common -g "symfony-${SYMFONY_VERSION}" -g "symfony-${major}"
 
   # Tracks the unreleased vimeo/psalm master, so a change of Psalm that breaks the plugin shows up before the next
   # release. It never blocks a change: it runs on schedule or on demand only, and a failure does not fail the workflow.
