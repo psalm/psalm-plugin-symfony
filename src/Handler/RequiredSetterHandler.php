@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Psalm\SymfonyPsalmPlugin\Handler;
 
 use PhpParser\Comment\Doc;
+use PhpParser\Node;
+use PhpParser\Node\Arg;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Stmt\Class_;
-use PhpParser\NodeTraverser;
-use Psalm\Internal\PhpVisitor\AssignmentMapVisitor;
+use PhpParser\NodeFinder;
 use Psalm\Plugin\EventHandler\AfterClassLikeVisitInterface;
 use Psalm\Plugin\EventHandler\Event\AfterClassLikeVisitEvent;
 use Psalm\Storage\ClassLikeStorage;
@@ -52,24 +54,56 @@ final class RequiredSetterHandler implements AfterClassLikeVisitInterface
         }
     }
 
+    /** @param array<Node> $stmts */
     private static function markAsInitializedProperties(ClassLikeStorage $storage, array $stmts): void
     {
-        $traverser = new NodeTraverser();
-        $visitor = new AssignmentMapVisitor(null);
-        $traverser->addVisitor($visitor);
-        $traverser->traverse($stmts);
-
-        foreach (array_keys($visitor->getAssignmentMap()) as $assignment) {
-            if (0 !== strpos($assignment, '$this->')) {
-                continue;
+        foreach (self::getAssignedProperties($stmts) as $property) {
+            if (array_key_exists($property, $storage->properties)) {
+                $storage->initialized_properties[$property] = true;
             }
-
-            $property = substr($assignment, strlen('$this->'));
-            if (!array_key_exists($property, $storage->properties)) {
-                continue;
-            }
-
-            $storage->initialized_properties[$property] = true;
         }
+    }
+
+    /**
+     * @param array<Node> $stmts
+     *
+     * @return list<string> the properties of `$this` that the statements assign
+     */
+    private static function getAssignedProperties(array $stmts): array
+    {
+        $targets = [];
+        foreach ((new NodeFinder())->find($stmts, static fn (Node $node): bool => true) as $node) {
+            if ($node instanceof Expr\Assign || $node instanceof Expr\AssignRef || $node instanceof Expr\AssignOp\Coalesce) {
+                $targets[] = $node->var;
+            } elseif ($node instanceof Arg) {
+                // possibly passed by reference
+                $targets[] = $node->value;
+            }
+        }
+
+        $properties = [];
+        while (null !== $target = array_pop($targets)) {
+            // $this->a[] = $x
+            while ($target instanceof Expr\ArrayDimFetch) {
+                $target = $target->var;
+            }
+
+            if ($target instanceof Expr\List_) {
+                // [$this->a, $this->b] = $x
+                foreach ($target->items as $item) {
+                    if (null !== $item) {
+                        $targets[] = $item->value;
+                    }
+                }
+            } elseif ($target instanceof Expr\PropertyFetch
+                && $target->var instanceof Expr\Variable
+                && 'this' === $target->var->name
+                && $target->name instanceof Node\Identifier
+            ) {
+                $properties[] = $target->name->name;
+            }
+        }
+
+        return $properties;
     }
 }
