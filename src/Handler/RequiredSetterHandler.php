@@ -71,14 +71,20 @@ final class RequiredSetterHandler implements AfterClassLikeVisitInterface
      */
     private static function getAssignedProperties(array $stmts): array
     {
+        $finder = new NodeFinder();
+        $assignments = [
+            ...$finder->findInstanceOf($stmts, Expr\Assign::class),
+            ...$finder->findInstanceOf($stmts, Expr\AssignRef::class),
+            ...$finder->findInstanceOf($stmts, Expr\AssignOp\Coalesce::class),
+        ];
+
         $targets = [];
-        foreach ((new NodeFinder())->find($stmts, static fn (Node $node): bool => true) as $node) {
-            if ($node instanceof Expr\Assign || $node instanceof Expr\AssignRef || $node instanceof Expr\AssignOp\Coalesce) {
-                $targets[] = $node->var;
-            } elseif ($node instanceof Arg) {
-                // possibly passed by reference
-                $targets[] = $node->value;
-            }
+        foreach ($assignments as $assignment) {
+            $targets[] = $assignment->var;
+        }
+        foreach ($finder->findInstanceOf($stmts, Arg::class) as $arg) {
+            // possibly passed by reference
+            $targets[] = $arg->value;
         }
 
         $properties = [];
