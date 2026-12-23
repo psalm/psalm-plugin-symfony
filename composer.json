@@ -17,7 +17,7 @@
         "php": ">=8.2",
         "ext-ctype": "*",
         "ext-simplexml": "*",
-        "psalm/psalm-plugin-api": "^0.4.2 || ^0.5",
+        "psalm/psalm-plugin-api": "^0.5.10",
         "vimeo/psalm": "^7.49@stable || dev-master"
     },
     "require-dev": {
