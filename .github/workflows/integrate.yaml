@@ -169,7 +169,7 @@ jobs:
       matrix:
         include:
           - php-version: 8.5
-            symfony-version: 8.0
+            symfony-version: "8"
 
     steps:
       - name: "Checkout"
@@ -211,7 +211,7 @@ jobs:
           SYMFONY_VERSION: ${{ matrix.symfony-version }}
         run: |
           major="${SYMFONY_VERSION%%.*}"
-          vendor/bin/codecept run -v -g symfony-common -g "symfony-${SYMFONY_VERSION}" -g "symfony-${major}"
+          bash bin/ci/run-acceptance-tests.sh 1 1 4 -v -g symfony-common -g "symfony-${SYMFONY_VERSION}" -g "symfony-${major}"
 
   acceptance-tags:
     name: "Acceptance feature tags"
