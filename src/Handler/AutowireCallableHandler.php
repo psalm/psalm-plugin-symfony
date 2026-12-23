@@ -634,7 +634,7 @@ final class AutowireCallableHandler implements AfterClassLikeVisitInterface, Aft
             }
             $type = $codebase->getAttributeArgType($argument);
 
-            return $type->isSingle() ? $type->getSingleAtomic() : null;
+            return $type->isSingleAtomic() ? $type->getSingleAtomic() : null;
         }
 
         return null;
