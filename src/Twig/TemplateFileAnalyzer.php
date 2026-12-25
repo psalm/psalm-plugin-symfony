@@ -24,7 +24,9 @@ use Twig\Source;
  */
 final class TemplateFileAnalyzer extends FileAnalyzer
 {
-    private static string $rootPath = 'templates';
+    public const DEFAULT_ROOT_PATH = 'templates';
+
+    private static string $rootPath = self::DEFAULT_ROOT_PATH;
 
     /**
      * @var list<array{class-string, ?class-string}>

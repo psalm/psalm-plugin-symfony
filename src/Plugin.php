@@ -4,8 +4,11 @@ namespace Psalm\SymfonyPsalmPlugin;
 
 use Composer\InstalledVersions;
 use Doctrine\Common\Annotations\AnnotationRegistry;
+use Psalm\Config;
 use Psalm\Exception\ConfigException;
 use Psalm\Plugin\PluginEntryPointInterface;
+use Psalm\Plugin\PluginFileReads;
+use Psalm\Plugin\PluginFileReadsInterface;
 use Psalm\Plugin\PluginFixableIssuesInterface;
 use Psalm\Plugin\RegistrationInterface;
 use Psalm\SymfonyPsalmPlugin\Handler\AiTemplateVariablesHandler;
@@ -43,7 +46,7 @@ use Symfony\Component\DependencyInjection\Exception\ServiceNotFoundException;
 /**
  * @psalm-suppress UnusedClass
  */
-final class Plugin implements PluginEntryPointInterface, PluginFixableIssuesInterface
+final class Plugin implements PluginEntryPointInterface, PluginFileReadsInterface, PluginFixableIssuesInterface
 {
     /**
      * The directories of the version-specific stubs, by the package whose version selects them.
@@ -54,6 +57,70 @@ final class Plugin implements PluginEntryPointInterface, PluginFixableIssuesInte
         'Component/Serializer' => 'symfony/serializer',
         'Component/Validator' => 'symfony/validator',
     ];
+
+    /**
+     * Every path the plugin tries, not only those it finds.
+     *
+     * `atLeast()` if a hook also loads classes of the project, which can be any (the entities given to
+     * getRepository(), the classes whose constants name the services), or reads templates, which can be outside of the
+     * template root.
+     */
+    #[\Override]
+    public function getFileReads(?\SimpleXMLElement $config = null): PluginFileReads
+    {
+        $paths = [];
+        foreach ($config->containerXml ?? [] as $containerXml) {
+            $containerXmlPath = (string) $containerXml;
+            $paths[] = $containerXmlPath;
+            $compilerLogPath = ContainerMeta::getCompilerLogPath($containerXmlPath);
+            if (null !== $compilerLogPath) {
+                $paths[] = $compilerLogPath;
+            }
+            $paths[] = RouterHandler::getRoutesCacheFile($containerXmlPath);
+        }
+
+        $exhaustive = [] === $paths
+            && !class_exists(\Doctrine\ORM\QueryBuilder::class)
+            && !InstalledVersions::isInstalled('twig/twig');
+
+        if ([] === $paths) {
+            $paths[] = RouterHandler::getRoutesCacheFile(null);
+        }
+
+        if (isset($config->twigCachePath)) {
+            $paths[] = ltrim((string) $config->twigCachePath.'/**/*.php', '/');
+        }
+
+        // Without this extension no template is analyzed, so none has a sink: naming them would only make each edit of
+        // a template drop the caches
+        if (in_array('twig', Config::getInstance()->getFileExtensions(), true)) {
+            $paths[] = ltrim((string) ($config->twigRootPath ?? TemplateFileAnalyzer::DEFAULT_ROOT_PATH).'/**/*.twig', '/');
+        }
+
+        $paths = array_values(array_unique($paths));
+
+        return $exhaustive
+            ? PluginFileReads::only($paths, self::getInstalledVersions())
+            : PluginFileReads::atLeast($paths, self::getInstalledVersions());
+    }
+
+    /**
+     * The versions of the installed packages, which select the stubs and the hooks.
+     *
+     * Not the file they come from, `vendor/composer/installed.php`: it also holds the commit of the project, so every
+     * commit would drop the caches of a CI job.
+     */
+    private static function getInstalledVersions(): string
+    {
+        $versions = [];
+        foreach (InstalledVersions::getAllRawData() as $installed) {
+            // the version of the project is its branch
+            unset($installed['versions'][$installed['root']['name']]);
+            $versions[] = array_map(static fn (array $package): ?string => $package['version'] ?? null, $installed['versions']);
+        }
+
+        return json_encode($versions, \JSON_THROW_ON_ERROR);
+    }
 
     #[\Override]
     public function getFixableIssues(?\SimpleXMLElement $config = null): array
