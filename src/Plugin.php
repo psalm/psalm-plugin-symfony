@@ -59,6 +59,15 @@ final class Plugin implements PluginEntryPointInterface, PluginFileReadsInterfac
     ];
 
     /**
+     * The directories of the stubs of methods a minor version added, by the package that has them since the version
+     * the directory starts with. On an older version, such a stub would hide that the method doesn't exist.
+     */
+    private const MINIMUM_VERSION_STUB_PACKAGES = [
+        '7.1/Component/HttpFoundation' => 'symfony/http-foundation',
+        '7.3/Component/Process' => 'symfony/process',
+    ];
+
+    /**
      * Every path the plugin tries, not only those it finds.
      *
      * `atLeast()` if a hook also loads classes of the project, which can be any (the entities given to
@@ -229,6 +238,11 @@ final class Plugin implements PluginEntryPointInterface, PluginFileReadsInterfac
             $majorVersion = $configuredMajorVersion ?? SymfonyVersion::detectMajorVersion($package);
             if (null !== $majorVersion) {
                 $this->addStubs($registration, __DIR__.'/Stubs/'.$majorVersion.'/'.$directory);
+            }
+        }
+        foreach (self::MINIMUM_VERSION_STUB_PACKAGES as $directory => $package) {
+            if (SymfonyVersion::isAtLeast(explode('/', $directory)[0], $package, $configuredMajorVersion)) {
+                $this->addStubs($registration, __DIR__.'/Stubs/'.$directory);
             }
         }
         $this->addStubs($registration, __DIR__.'/Stubs/php');

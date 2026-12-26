@@ -30,7 +30,7 @@ Feature: Request body and upload tainting
       | TaintedHtml | Detected tainted HTML |
     And I see no other errors
 
-  Scenario Outline: The name the client gave an uploaded file is used as a path
+  Scenario: The name the client gave an uploaded file is used as a path
     Given I have the following code
       """
       final class MyController
@@ -39,7 +39,7 @@ Feature: Request body and upload tainting
         {
           $file = $request->files->get('upload');
           if ($file instanceof UploadedFile) {
-            unlink('/var/uploads/' . $file-><method>());
+            unlink('/var/uploads/' . $file->getClientOriginalName());
           }
 
           return new Response('');
@@ -51,10 +51,6 @@ Feature: Request body and upload tainting
       | Type        | Message                        |
       | TaintedFile | Detected tainted file handling |
     And I see no other errors
-    Examples:
-      | method                |
-      | getClientOriginalName |
-      | getClientOriginalPath |
 
   Scenario: An uploaded file is fetched from the files of the request
     Given I have the following code
