@@ -671,6 +671,10 @@ class XmlFileLoader extends FileLoader
                 case 'abstract':
                     $arguments[$key] = new AbstractArgument($arg->nodeValue);
                     break;
+                case 'tagged_class_map':
+                    // Symfony 8.2+ dumps the tag, not the classes found by it, so the value is not known here.
+                    $arguments[$key] = new AbstractArgument(\sprintf('map of the classes with the tag "%s"', $arg->getAttribute('tag')));
+                    break;
                 case 'string':
                     $arguments[$key] = $trim ? trim($arg->nodeValue) : $arg->nodeValue;
                     break;
