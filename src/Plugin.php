@@ -17,6 +17,7 @@ use Psalm\SymfonyPsalmPlugin\Handler\AutowireCallableHandler;
 use Psalm\SymfonyPsalmPlugin\Handler\ConsoleHandler;
 use Psalm\SymfonyPsalmPlugin\Handler\ContainerDependencyHandler;
 use Psalm\SymfonyPsalmPlugin\Handler\ContainerHandler;
+use Psalm\SymfonyPsalmPlugin\Handler\ControllerArgumentHandler;
 use Psalm\SymfonyPsalmPlugin\Handler\DoctrineQueryBuilderHandler;
 use Psalm\SymfonyPsalmPlugin\Handler\DoctrineRepositoryHandler;
 use Psalm\SymfonyPsalmPlugin\Handler\FrameworkCallsHandler;
@@ -157,6 +158,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileReadsInterfac
         require_once __DIR__.'/Handler/AutowireCallableHandler.php';
         require_once __DIR__.'/Handler/ValidatorRegexTaintHandler.php';
         require_once __DIR__.'/Handler/LiveComponentHandler.php';
+        require_once __DIR__.'/Handler/ControllerArgumentHandler.php';
         require_once __DIR__.'/Handler/AiTemplateVariablesHandler.php';
         require_once __DIR__.'/Provider/FormGetErrorsReturnTypeProvider.php';
 
@@ -177,6 +179,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileReadsInterfac
             $registration->registerHooksFromClass(ValidatorRegexTaintHandler::class);
         }
         $registration->registerHooksFromClass(LiveComponentHandler::class);
+        $registration->registerHooksFromClass(ControllerArgumentHandler::class);
         $registration->registerHooksFromClass(AiTemplateVariablesHandler::class);
 
         if (class_exists(\Doctrine\ORM\QueryBuilder::class)) {

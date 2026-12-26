@@ -31,7 +31,7 @@ use Psalm\Type\Union;
  */
 final class FrameworkCallsHandler implements AfterCodebasePopulatedInterface, AfterMethodCallAnalysisInterface, AfterExpressionAnalysisInterface, AfterFunctionLikeAnalysisInterface
 {
-    private const ROUTE_ATTRIBUTES = [
+    public const ROUTE_ATTRIBUTES = [
         'Symfony\Component\Routing\Attribute\Route',
         // removed in Symfony 8.0
         'Symfony\Component\Routing\Annotation\Route',
@@ -59,12 +59,14 @@ final class FrameworkCallsHandler implements AfterCodebasePopulatedInterface, Af
         'Twig\Attribute\AsTwigTest' => FrameworkCalls::TWIG,
     ];
 
+    public const MAP_REQUEST_PAYLOAD = 'Symfony\Component\HttpKernel\Attribute\MapRequestPayload';
+
     /**
      * Parameter attributes that make the controller argument resolver denormalize the request into the parameter.
      */
-    private const PAYLOAD_ATTRIBUTES = [
+    public const PAYLOAD_ATTRIBUTES = [
         'Symfony\Component\HttpKernel\Attribute\MapQueryString',
-        'Symfony\Component\HttpKernel\Attribute\MapRequestPayload',
+        self::MAP_REQUEST_PAYLOAD,
     ];
 
     /**
