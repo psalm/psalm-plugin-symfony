@@ -156,7 +156,7 @@ class ContainerMetaTest extends TestCase
                 'grandchild_collection' => [
                     'string' => 'something',
                 ],
-            ]
+            ],
         ], $this->containerMeta->getParameter('nested_collection'));
     }
 
@@ -201,27 +201,27 @@ class ContainerMetaTest extends TestCase
         yield [
             'dummy_service_with_locator2',
             'App\Controller\DummyController',
-            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService'
+            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService',
         ];
         yield [
             'dummy_service_with_locator3',
             'App\Controller\DummyController',
-            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService'
+            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService',
         ];
         yield [
             'dummy_service_with_locator3',
             'App\SomeClass',
-            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService'
+            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService',
         ];
         yield [
             'dummy_service_with_locator2',
             'App\SomeClass',
-            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService'
+            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService',
         ];
         yield [
             'dummy_service_with_locator',
             'App\SomeClass',
-            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService'
+            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService',
         ];
     }
 }

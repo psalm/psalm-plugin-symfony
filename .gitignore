@@ -4,5 +4,6 @@ vendor
 composer.lock
 .php-cs-fixer.cache
 .psalm-tester-*.xml
+/tests/psalm/twig-cached-templates/cache
 /.idea
 /.phpunit.result.cache

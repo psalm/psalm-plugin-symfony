@@ -85,6 +85,9 @@
             "@phpunit",
             "@test:psalm"
         ],
-        "test:psalm": "psalm-tester run"
+        "test:psalm": [
+            "@php tests/psalm/twig-cached-templates/compile.php",
+            "psalm-tester run"
+        ]
     }
 }

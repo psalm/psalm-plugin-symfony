@@ -55,6 +55,6 @@ Some suites need more:
 
 * `twig-extensions`, `twig-taint-handlers` and `twig-issues-in-templates` expect errors in `support/` or `templates/`, which belong to every fixture. Run them as a whole, or a single fixture with `--whole-suite`.
 * In `twig-issues-in-templates`, an expected error is a comment in a template: `{# <?php // error: TaintedHtml ?> #}`.
-* `twig-cached-templates` has compiled templates in `cache/`. Compile them again after a change: `php tests/psalm/twig-cached-templates/compile.php`.
+* `twig-cached-templates` checks templates compiled by the installed Twig. `composer test:psalm` compiles them first. Before you run `vendor/bin/psalm-tester` itself, do it with `php tests/psalm/twig-cached-templates/compile.php`.
 
 `tests/psalter` has the files that Psalter fixes: `X.php` becomes `X.fixed.php`, or stays as it is without one.
