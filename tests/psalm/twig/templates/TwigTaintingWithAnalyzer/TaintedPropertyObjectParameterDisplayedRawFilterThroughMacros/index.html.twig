@@ -1,0 +1,4 @@
+{% import 'TwigTaintingWithAnalyzer/TaintedPropertyObjectParameterDisplayedRawFilterThroughMacros/b.html.twig' as b %}
+{% macro first(p) %}{{ b.second(p) }}{% endmacro %}
+{% macro leaf(p) %}{{ p.name|raw }}{% endmacro %}
+{{ _self.first(user) }}

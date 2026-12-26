@@ -1,0 +1,2 @@
+{% import 'TwigTaintingWithAnalyzer/TaintedPropertyObjectParameterDisplayedRawFilterThrough/a.html.twig' as a %}
+{% macro b(p) %}{{ a.a(p.child) }}{% endmacro %}

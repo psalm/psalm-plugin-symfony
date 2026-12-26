@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="1"
+    findUnusedCode="true"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/>
+    </plugins>
+    <issueHandlers>
+        <!-- deprecated in Symfony 7.4 -->
+        <DeprecatedClass>
+            <errorLevel type="info">
+                <directory name="fixtures/RouteAnnotation"/>
+            </errorLevel>
+        </DeprecatedClass>
+    </issueHandlers>
+</psalm>

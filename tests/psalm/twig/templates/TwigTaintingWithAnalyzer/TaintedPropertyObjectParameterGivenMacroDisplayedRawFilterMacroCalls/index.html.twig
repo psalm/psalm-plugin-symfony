@@ -1,0 +1,3 @@
+{% macro show(person) %}<b>{{ person.name|raw }}</b>{% endmacro %}
+{% macro outer(organization) %}{{ _self.show(organization.manager) }}{% endmacro %}
+<h1>{{ _self.outer(organization) }}</h1>

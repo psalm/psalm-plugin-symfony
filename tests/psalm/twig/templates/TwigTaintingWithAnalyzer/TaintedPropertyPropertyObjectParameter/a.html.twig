@@ -1,0 +1,2 @@
+{% import 'TwigTaintingWithAnalyzer/TaintedPropertyPropertyObjectParameter/b.html.twig' as b %}
+{% macro a(p) %}{{ p.name|raw }}{{ b.b(p.next) }}{% endmacro %}

@@ -1,0 +1,2 @@
+{% macro chain(person) %}<b>{{ person.name|raw }}</b>{% if person.manager %}{{ _self.chain(person.manager) }}{% endif %}{% endmacro %}
+<h1>{{ _self.chain(user) }}</h1>

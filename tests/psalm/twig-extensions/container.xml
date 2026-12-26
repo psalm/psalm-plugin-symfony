@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="utf-8"?>
+<container xmlns="http://symfony.com/schema/dic/services" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://symfony.com/schema/dic/services https://symfony.com/schema/dic/services/services-1.0.xsd">
+  <services>
+    <service id="twig" class="Twig\Environment" public="true">
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsMapXXAppSinkJoin"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsMapXKKXAppSinkJoin"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsFilterXXAppSinkJoin"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsFindXXAppSink"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsSortBAppSinkBJoin"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsReduceCarryXCarryXAppSink"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsSomeXXAppSink"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsEveryXXAppSink"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsAppApplyXXAppSinkJoin"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.InitialValueReduceGivenFirstParameterArrow"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsMapXXFirst"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsMapXXJoin"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.UsersMapUUNameFirst"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsReduceCarryXCarryX"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsReduceCarryXX"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsFilterXXFirst"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsSortBBFirst"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsFindXX"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsAppApplyXXFirst"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionEscapesNotComeOutMapReduce.ItemsMapXXEFirst"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionEscapesNotComeOutMapReduce.ItemsMapXXEJoin"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionEscapesNotComeOutMapReduce.ItemsReduceCarryXCarryXE"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.WhatArrowFunctionEscapesNotComeOutMapReduce.ItemsMapXFirst"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.AttributeLiteralNameCallsMethodNamesArguments.AttributeHelperPassThrough"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.AttributeLiteralNameCallsMethodNamesArguments.AttributeHelperSinkUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.AttributeLiteralNameNotGiveWhatMethodNames"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.AttributeNameKnownRenderingGivesAnyPublic.AttributeUserName"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.AttributeNameKnownRenderingGivesAnyPublic.AttributeUserName2"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.E"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.Escape"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.EHtml"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.EStrategyHtml"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.EJs"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.ECss"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.EUrl"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.EHtmlAttr"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyKeepsTaintsNotEncode.UntrustedE"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyKeepsTaintsNotEncode.UntrustedEHtml"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyKeepsTaintsNotEncode.UntrustedEJs"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyKeepsTaintsNotEncode.UntrustedEUrl"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingCustomStrategyGoesThroughPHPCallable.StaticFnStringStringString"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingCustomStrategyGoesThroughPHPCallable.AppEscaperClassPassThrough"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingCustomStrategyGoesThroughPHPCallable.AppEscaperPassThrough"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingCustomStrategyGoesThroughPHPCallable.AppEscaperPassThrough2"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingCustomStrategyEscaperEscapesNot"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingStrategyEscaperAnalysisCantFind.EUnknown"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.EscapingStrategyEscaperAnalysisCantFind.EStrategy"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.IncludePartHtmlTwig"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.IncludePartHtmlTwig2"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.EmbedPartHtmlTwigEndembed"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.ExtendsPartHtmlTwig"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.SetLocalUntrustedIncludePart"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.IncludePartHtmlTwigOther"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.IncludePartHtmlTwigOtherUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateNotGiven.IncludePartHtmlTwig"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateNotGiven.IncludePartHtmlTwigOther"/></call>
+      <call method="addExtension"><argument type="service" id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateNotGiven.IncludePartHtmlTwigContext"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBody.UntrustedAppEscape"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBody.AppEscapeUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBody.HelperHelperEscapeUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBodyReturns.UntrustedAppPass"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBodyReturns.AppPassUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBodyReturns.HelperHelperPassUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.H1UntrustedAppEchoH1"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.H1AppEchoUntrustedH1"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.H1HelperHelperEchoUntrustedH1"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.IfUntrustedAppEchoedH1ShownH1"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.IfUntrustedAppEchoH1ShownH1"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.H1UntrustedAppEchoedYesNoH1"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.AppEchoUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.UntrustedAppCharsetSuffix"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.UntrustedAppEnvironmentSuffix"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.UntrustedAppContextSuffix"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.UntrustedAppAllSuffix"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.AppEnvironmentUntrustedSuffix"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.AppEnvironmentValueUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.ValueAppCharsetUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.ValueAppEnvironmentUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.ValueAppContextUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.ValueAppAllUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.AppEnvironmentValueUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.AppEnvironmentSuffixUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedVariableTemplateReadContextFilter"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedArgumentFilterFunctionMethodGivenSink.ValueAppLogMessageUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedArgumentFilterFunctionMethodGivenSink.ValueAppLogFileUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedArgumentFilterFunctionMethodGivenSink.AppLogValueMessageUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedArgumentFilterFunctionMethodGivenSink.AppLogValueFileUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedArgumentFilterFunctionMethodGivenSink.HelperHelperLogValueMessage"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedValueGivenFilterFunctionBodyEscapesNot"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.CallsFilterPHPCallableSpecializedCallsGive"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.CallsFilterPHPCallableSpecializedCallsGiveEach"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.CallsFilterPHPCallableIsntSpecializedCallsAll"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.UntrustedAppEncode"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.UntrustedAppEncodeHtml"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.UntrustedHtmlEncoded"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.AppEncodeUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.AppEncodeUntrustedHtml"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.HelperHelperEncodeUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.HelperHelperEncodeUntrustedHtml"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.UntrustedAppEncodeUrl"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.UntrustedAppEncodeStrategy"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.UntrustedUrlEncoded"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.AppEncodeUntrustedUrl"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.AppEncodeUntrustedStrategy"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.HelperHelperEncodeUntrustedUrl"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.HelperHelperEncodeUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionPHP.UntrustedLibPass"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionPHP.LibPassUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionPHPCallable.UntrustedLibEscape"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenFilterFunctionPHPCallable.LibEscapeUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenClosureFilterFunction.UntrustedAppEscape"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenClosureFilterFunction.AppEscapeUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenClosureFilterFunctionReturning.UntrustedAppPassRaw"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedParameterGivenClosureFilterFunctionReturning.AppEchoUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsVariadicFilterGoVariadicParameterPHP.ValueAppJoinPartUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsVariadicFilterGoVariadicParameterPHP.ValueAppJoinArrayPartUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsVariadicFilterGoVariadicParameterPHP.ValueAppJoinArrayOther"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsVariadicFilterGoVariadicParameterPHP.UntrustedAppFirstPart"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ArgumentsVariadicFilterPHPCallableNotReturn"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedArgumentMethodDeclaredTraitGoesThrough.HelperTraitPassUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedArgumentMethodDeclaredTraitGoesThrough.HelperTraitEchoUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedArgumentMethodDeclaredTraitBodyEscapes"/></call>
+      <call method="addExtension"><argument type="service" id="TwigExpressionObjects.TaintedPropertyObjectFilterFunctionGives.ValueAppUserNameRaw"/></call>
+      <call method="addExtension"><argument type="service" id="TwigExpressionObjects.TaintedPropertyObjectFilterFunctionGives.AppUserNameRaw"/></call>
+      <call method="addExtension"><argument type="service" id="TwigExpressionObjects.TaintedPropertyObjectFilterFunctionGives.ValueAppUsersFirstNameRaw"/></call>
+      <call method="addExtension"><argument type="service" id="TwigExpressionObjects.TaintedPropertyObjectFilterFunctionGives.MacroShowGivenGivenNameRaw"/></call>
+      <call method="addExtension"><argument type="service" id="TwigExpressionObjects.PropertyObjectFilterGivesNotAnotherClass.ValueAppTitleNameRaw"/></call>
+      <call method="addExtension"><argument type="service" id="TwigExpressionObjects.PropertyObjectFilterGivesNotAnotherClass.ValueAppUsersOtherNameRaw"/></call>
+      <call method="addExtension"><argument type="service" id="TwigExpressionObjects.PropertyObjectFilterGivesNotAnotherClass.ValueAppUnknownNameRaw"/></call>
+      <call method="addExtension"><argument type="service" id="TwigExpressionObjects.PropertyObjectFilterGivesNotAnotherClass.ValueAppTextNameRaw"/></call>
+      <call method="addExtension"><argument type="service" id="TwigExpressionObjects.PropertyObjectFilterGivesNotAnotherClass.ValueAppUserIdRaw"/></call>
+      <call method="addExtension"><argument type="service" id="TwigExpressionObjects.PHPBuiltinFilterLibraryReturningScalarNotGive"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintingWithAnalyzer.TaintedParameterGoesThroughEscapingFilterName"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintingWithAnalyzer.TaintedParameterGoesThroughFiltersAttribute"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintingWithAnalyzer.TaintedParameterDisplayedRawFilterExtension"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintingWithAnalyzer.ExtensionConstructorNeedsNoArgumentsBuilt"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintingWithAnalyzer.ExtensionConstructorFailsWithoutServicesBuilt"/></call>
+    </service>
+    <service id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsMapXXAppSinkJoin" class="TwigArrowsAttributesEscapers\SinkBodyArrowFunctionGivenItemsArrayFilter\ItemsMapXXAppSinkJoin\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsMapXKKXAppSinkJoin" class="TwigArrowsAttributesEscapers\SinkBodyArrowFunctionGivenItemsArrayFilter\ItemsMapXKKXAppSinkJoin\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsFilterXXAppSinkJoin" class="TwigArrowsAttributesEscapers\SinkBodyArrowFunctionGivenItemsArrayFilter\ItemsFilterXXAppSinkJoin\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsFindXXAppSink" class="TwigArrowsAttributesEscapers\SinkBodyArrowFunctionGivenItemsArrayFilter\ItemsFindXXAppSink\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsSortBAppSinkBJoin" class="TwigArrowsAttributesEscapers\SinkBodyArrowFunctionGivenItemsArrayFilter\ItemsSortBAppSinkBJoin\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsReduceCarryXCarryXAppSink" class="TwigArrowsAttributesEscapers\SinkBodyArrowFunctionGivenItemsArrayFilter\ItemsReduceCarryXCarryXAppSink\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsSomeXXAppSink" class="TwigArrowsAttributesEscapers\SinkBodyArrowFunctionGivenItemsArrayFilter\ItemsSomeXXAppSink\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsEveryXXAppSink" class="TwigArrowsAttributesEscapers\SinkBodyArrowFunctionGivenItemsArrayFilter\ItemsEveryXXAppSink\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.SinkBodyArrowFunctionGivenItemsArrayFilter.ItemsAppApplyXXAppSinkJoin" class="TwigArrowsAttributesEscapers\SinkBodyArrowFunctionGivenItemsArrayFilter\ItemsAppApplyXXAppSinkJoin\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.InitialValueReduceGivenFirstParameterArrow" class="TwigArrowsAttributesEscapers\InitialValueReduceGivenFirstParameterArrow\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsMapXXFirst" class="TwigArrowsAttributesEscapers\WhatArrowFunctionReturnsItemsComesOutMap\ItemsMapXXFirst\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsMapXXJoin" class="TwigArrowsAttributesEscapers\WhatArrowFunctionReturnsItemsComesOutMap\ItemsMapXXJoin\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.UsersMapUUNameFirst" class="TwigArrowsAttributesEscapers\WhatArrowFunctionReturnsItemsComesOutMap\UsersMapUUNameFirst\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsReduceCarryXCarryX" class="TwigArrowsAttributesEscapers\WhatArrowFunctionReturnsItemsComesOutMap\ItemsReduceCarryXCarryX\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsReduceCarryXX" class="TwigArrowsAttributesEscapers\WhatArrowFunctionReturnsItemsComesOutMap\ItemsReduceCarryXX\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsFilterXXFirst" class="TwigArrowsAttributesEscapers\WhatArrowFunctionReturnsItemsComesOutMap\ItemsFilterXXFirst\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsSortBBFirst" class="TwigArrowsAttributesEscapers\WhatArrowFunctionReturnsItemsComesOutMap\ItemsSortBBFirst\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsFindXX" class="TwigArrowsAttributesEscapers\WhatArrowFunctionReturnsItemsComesOutMap\ItemsFindXX\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionReturnsItemsComesOutMap.ItemsAppApplyXXFirst" class="TwigArrowsAttributesEscapers\WhatArrowFunctionReturnsItemsComesOutMap\ItemsAppApplyXXFirst\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionEscapesNotComeOutMapReduce.ItemsMapXXEFirst" class="TwigArrowsAttributesEscapers\WhatArrowFunctionEscapesNotComeOutMapReduce\ItemsMapXXEFirst\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionEscapesNotComeOutMapReduce.ItemsMapXXEJoin" class="TwigArrowsAttributesEscapers\WhatArrowFunctionEscapesNotComeOutMapReduce\ItemsMapXXEJoin\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionEscapesNotComeOutMapReduce.ItemsReduceCarryXCarryXE" class="TwigArrowsAttributesEscapers\WhatArrowFunctionEscapesNotComeOutMapReduce\ItemsReduceCarryXCarryXE\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.WhatArrowFunctionEscapesNotComeOutMapReduce.ItemsMapXFirst" class="TwigArrowsAttributesEscapers\WhatArrowFunctionEscapesNotComeOutMapReduce\ItemsMapXFirst\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.AttributeLiteralNameCallsMethodNamesArguments.AttributeHelperPassThrough" class="TwigArrowsAttributesEscapers\AttributeLiteralNameCallsMethodNamesArguments\AttributeHelperPassThrough\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.AttributeLiteralNameCallsMethodNamesArguments.AttributeHelperSinkUntrusted" class="TwigArrowsAttributesEscapers\AttributeLiteralNameCallsMethodNamesArguments\AttributeHelperSinkUntrusted\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.AttributeLiteralNameNotGiveWhatMethodNames" class="TwigArrowsAttributesEscapers\AttributeLiteralNameNotGiveWhatMethodNames\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.AttributeNameKnownRenderingGivesAnyPublic.AttributeUserName" class="TwigArrowsAttributesEscapers\AttributeNameKnownRenderingGivesAnyPublic\AttributeUserName\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.AttributeNameKnownRenderingGivesAnyPublic.AttributeUserName2" class="TwigArrowsAttributesEscapers\AttributeNameKnownRenderingGivesAnyPublic\AttributeUserName2\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.E" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyRemovesTaintsHTML\E\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.Escape" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyRemovesTaintsHTML\Escape\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.EHtml" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyRemovesTaintsHTML\EHtml\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.EStrategyHtml" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyRemovesTaintsHTML\EStrategyHtml\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.EJs" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyRemovesTaintsHTML\EJs\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.ECss" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyRemovesTaintsHTML\ECss\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.EUrl" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyRemovesTaintsHTML\EUrl\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyRemovesTaintsHTML.EHtmlAttr" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyRemovesTaintsHTML\EHtmlAttr\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyKeepsTaintsNotEncode.UntrustedE" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyKeepsTaintsNotEncode\UntrustedE\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyKeepsTaintsNotEncode.UntrustedEHtml" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyKeepsTaintsNotEncode\UntrustedEHtml\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyKeepsTaintsNotEncode.UntrustedEJs" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyKeepsTaintsNotEncode\UntrustedEJs\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingBuiltinStrategyKeepsTaintsNotEncode.UntrustedEUrl" class="TwigArrowsAttributesEscapers\EscapingBuiltinStrategyKeepsTaintsNotEncode\UntrustedEUrl\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingCustomStrategyGoesThroughPHPCallable.StaticFnStringStringString" class="TwigArrowsAttributesEscapers\EscapingCustomStrategyGoesThroughPHPCallable\StaticFnStringStringString\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingCustomStrategyGoesThroughPHPCallable.AppEscaperClassPassThrough" class="TwigArrowsAttributesEscapers\EscapingCustomStrategyGoesThroughPHPCallable\AppEscaperClassPassThrough\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingCustomStrategyGoesThroughPHPCallable.AppEscaperPassThrough" class="TwigArrowsAttributesEscapers\EscapingCustomStrategyGoesThroughPHPCallable\AppEscaperPassThrough\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingCustomStrategyGoesThroughPHPCallable.AppEscaperPassThrough2" class="TwigArrowsAttributesEscapers\EscapingCustomStrategyGoesThroughPHPCallable\AppEscaperPassThrough2\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingCustomStrategyEscaperEscapesNot" class="TwigArrowsAttributesEscapers\EscapingCustomStrategyEscaperEscapesNot\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingStrategyEscaperAnalysisCantFind.EUnknown" class="TwigArrowsAttributesEscapers\EscapingStrategyEscaperAnalysisCantFind\EUnknown\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.EscapingStrategyEscaperAnalysisCantFind.EStrategy" class="TwigArrowsAttributesEscapers\EscapingStrategyEscaperAnalysisCantFind\EStrategy\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.IncludePartHtmlTwig" class="TwigArrowsAttributesEscapers\FilterNeedingContextIncludedTemplateGiven\IncludePartHtmlTwig\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.IncludePartHtmlTwig2" class="TwigArrowsAttributesEscapers\FilterNeedingContextIncludedTemplateGiven\IncludePartHtmlTwig2\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.EmbedPartHtmlTwigEndembed" class="TwigArrowsAttributesEscapers\FilterNeedingContextIncludedTemplateGiven\EmbedPartHtmlTwigEndembed\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.ExtendsPartHtmlTwig" class="TwigArrowsAttributesEscapers\FilterNeedingContextIncludedTemplateGiven\ExtendsPartHtmlTwig\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.SetLocalUntrustedIncludePart" class="TwigArrowsAttributesEscapers\FilterNeedingContextIncludedTemplateGiven\SetLocalUntrustedIncludePart\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.IncludePartHtmlTwigOther" class="TwigArrowsAttributesEscapers\FilterNeedingContextIncludedTemplateGiven\IncludePartHtmlTwigOther\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateGiven.IncludePartHtmlTwigOtherUntrusted" class="TwigArrowsAttributesEscapers\FilterNeedingContextIncludedTemplateGiven\IncludePartHtmlTwigOtherUntrusted\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateNotGiven.IncludePartHtmlTwig" class="TwigArrowsAttributesEscapers\FilterNeedingContextIncludedTemplateNotGiven\IncludePartHtmlTwig\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateNotGiven.IncludePartHtmlTwigOther" class="TwigArrowsAttributesEscapers\FilterNeedingContextIncludedTemplateNotGiven\IncludePartHtmlTwigOther\TwigExtension"/>
+    <service id="TwigArrowsAttributesEscapers.FilterNeedingContextIncludedTemplateNotGiven.IncludePartHtmlTwigContext" class="TwigArrowsAttributesEscapers\FilterNeedingContextIncludedTemplateNotGiven\IncludePartHtmlTwigContext\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBody.UntrustedAppEscape" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionMethodBody\UntrustedAppEscape\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBody.AppEscapeUntrusted" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionMethodBody\AppEscapeUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBody.HelperHelperEscapeUntrusted" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionMethodBody\HelperHelperEscapeUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBodyReturns.UntrustedAppPass" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionMethodBodyReturns\UntrustedAppPass\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBodyReturns.AppPassUntrusted" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionMethodBodyReturns\AppPassUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionMethodBodyReturns.HelperHelperPassUntrusted" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionMethodBodyReturns\HelperHelperPassUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.H1UntrustedAppEchoH1" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionTestMethod\H1UntrustedAppEchoH1\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.H1AppEchoUntrustedH1" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionTestMethod\H1AppEchoUntrustedH1\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.H1HelperHelperEchoUntrustedH1" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionTestMethod\H1HelperHelperEchoUntrustedH1\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.IfUntrustedAppEchoedH1ShownH1" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionTestMethod\IfUntrustedAppEchoedH1ShownH1\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.IfUntrustedAppEchoH1ShownH1" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionTestMethod\IfUntrustedAppEchoH1ShownH1\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.H1UntrustedAppEchoedYesNoH1" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionTestMethod\H1UntrustedAppEchoedYesNoH1\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionTestMethod.AppEchoUntrusted" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionTestMethod\AppEchoUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.UntrustedAppCharsetSuffix" class="TwigCallableBodies\ValueFilterFunctionNeedingCharsetEnvironment\UntrustedAppCharsetSuffix\TwigExtension"/>
+    <service id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.UntrustedAppEnvironmentSuffix" class="TwigCallableBodies\ValueFilterFunctionNeedingCharsetEnvironment\UntrustedAppEnvironmentSuffix\TwigExtension"/>
+    <service id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.UntrustedAppContextSuffix" class="TwigCallableBodies\ValueFilterFunctionNeedingCharsetEnvironment\UntrustedAppContextSuffix\TwigExtension"/>
+    <service id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.UntrustedAppAllSuffix" class="TwigCallableBodies\ValueFilterFunctionNeedingCharsetEnvironment\UntrustedAppAllSuffix\TwigExtension"/>
+    <service id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.AppEnvironmentUntrustedSuffix" class="TwigCallableBodies\ValueFilterFunctionNeedingCharsetEnvironment\AppEnvironmentUntrustedSuffix\TwigExtension"/>
+    <service id="TwigCallableBodies.ValueFilterFunctionNeedingCharsetEnvironment.AppEnvironmentValueUntrusted" class="TwigCallableBodies\ValueFilterFunctionNeedingCharsetEnvironment\AppEnvironmentValueUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.ValueAppCharsetUntrusted" class="TwigCallableBodies\ArgumentsFilterFunctionNeedingCharset\ValueAppCharsetUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.ValueAppEnvironmentUntrusted" class="TwigCallableBodies\ArgumentsFilterFunctionNeedingCharset\ValueAppEnvironmentUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.ValueAppContextUntrusted" class="TwigCallableBodies\ArgumentsFilterFunctionNeedingCharset\ValueAppContextUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.ValueAppAllUntrusted" class="TwigCallableBodies\ArgumentsFilterFunctionNeedingCharset\ValueAppAllUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.AppEnvironmentValueUntrusted" class="TwigCallableBodies\ArgumentsFilterFunctionNeedingCharset\AppEnvironmentValueUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsFilterFunctionNeedingCharset.AppEnvironmentSuffixUntrusted" class="TwigCallableBodies\ArgumentsFilterFunctionNeedingCharset\AppEnvironmentSuffixUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedVariableTemplateReadContextFilter" class="TwigCallableBodies\TaintedVariableTemplateReadContextFilter\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedArgumentFilterFunctionMethodGivenSink.ValueAppLogMessageUntrusted" class="TwigCallableBodies\TaintedArgumentFilterFunctionMethodGivenSink\ValueAppLogMessageUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedArgumentFilterFunctionMethodGivenSink.ValueAppLogFileUntrusted" class="TwigCallableBodies\TaintedArgumentFilterFunctionMethodGivenSink\ValueAppLogFileUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedArgumentFilterFunctionMethodGivenSink.AppLogValueMessageUntrusted" class="TwigCallableBodies\TaintedArgumentFilterFunctionMethodGivenSink\AppLogValueMessageUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedArgumentFilterFunctionMethodGivenSink.AppLogValueFileUntrusted" class="TwigCallableBodies\TaintedArgumentFilterFunctionMethodGivenSink\AppLogValueFileUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedArgumentFilterFunctionMethodGivenSink.HelperHelperLogValueMessage" class="TwigCallableBodies\TaintedArgumentFilterFunctionMethodGivenSink\HelperHelperLogValueMessage\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedValueGivenFilterFunctionBodyEscapesNot" class="TwigCallableBodies\TaintedValueGivenFilterFunctionBodyEscapesNot\TwigExtension"/>
+    <service id="TwigCallableBodies.CallsFilterPHPCallableSpecializedCallsGive" class="TwigCallableBodies\CallsFilterPHPCallableSpecializedCallsGive\TwigExtension"/>
+    <service id="TwigCallableBodies.CallsFilterPHPCallableSpecializedCallsGiveEach" class="TwigCallableBodies\CallsFilterPHPCallableSpecializedCallsGiveEach\TwigExtension"/>
+    <service id="TwigCallableBodies.CallsFilterPHPCallableIsntSpecializedCallsAll" class="TwigCallableBodies\CallsFilterPHPCallableIsntSpecializedCallsAll\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.UntrustedAppEncode" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhat\UntrustedAppEncode\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.UntrustedAppEncodeHtml" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhat\UntrustedAppEncodeHtml\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.UntrustedHtmlEncoded" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhat\UntrustedHtmlEncoded\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.AppEncodeUntrusted" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhat\AppEncodeUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.AppEncodeUntrustedHtml" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhat\AppEncodeUntrustedHtml\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.HelperHelperEncodeUntrusted" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhat\HelperHelperEncodeUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhat.HelperHelperEncodeUntrustedHtml" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhat\HelperHelperEncodeUntrustedHtml\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.UntrustedAppEncodeUrl" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhatGiven\UntrustedAppEncodeUrl\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.UntrustedAppEncodeStrategy" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhatGiven\UntrustedAppEncodeStrategy\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.UntrustedUrlEncoded" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhatGiven\UntrustedUrlEncoded\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.AppEncodeUntrustedUrl" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhatGiven\AppEncodeUntrustedUrl\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.AppEncodeUntrustedStrategy" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhatGiven\AppEncodeUntrustedStrategy\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.HelperHelperEncodeUntrustedUrl" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhatGiven\HelperHelperEncodeUntrustedUrl\TwigExtension"/>
+    <service id="TwigCallableBodies.FilterFunctionMethodPHPCallableEscapesWhatGiven.HelperHelperEncodeUntrusted" class="TwigCallableBodies\FilterFunctionMethodPHPCallableEscapesWhatGiven\HelperHelperEncodeUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionPHP.UntrustedLibPass" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionPHP\UntrustedLibPass\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionPHP.LibPassUntrusted" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionPHP\LibPassUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionPHPCallable.UntrustedLibEscape" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionPHPCallable\UntrustedLibEscape\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenFilterFunctionPHPCallable.LibEscapeUntrusted" class="TwigCallableBodies\TaintedParameterGivenFilterFunctionPHPCallable\LibEscapeUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenClosureFilterFunction.UntrustedAppEscape" class="TwigCallableBodies\TaintedParameterGivenClosureFilterFunction\UntrustedAppEscape\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenClosureFilterFunction.AppEscapeUntrusted" class="TwigCallableBodies\TaintedParameterGivenClosureFilterFunction\AppEscapeUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenClosureFilterFunctionReturning.UntrustedAppPassRaw" class="TwigCallableBodies\TaintedParameterGivenClosureFilterFunctionReturning\UntrustedAppPassRaw\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedParameterGivenClosureFilterFunctionReturning.AppEchoUntrusted" class="TwigCallableBodies\TaintedParameterGivenClosureFilterFunctionReturning\AppEchoUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsVariadicFilterGoVariadicParameterPHP.ValueAppJoinPartUntrusted" class="TwigCallableBodies\ArgumentsVariadicFilterGoVariadicParameterPHP\ValueAppJoinPartUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsVariadicFilterGoVariadicParameterPHP.ValueAppJoinArrayPartUntrusted" class="TwigCallableBodies\ArgumentsVariadicFilterGoVariadicParameterPHP\ValueAppJoinArrayPartUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsVariadicFilterGoVariadicParameterPHP.ValueAppJoinArrayOther" class="TwigCallableBodies\ArgumentsVariadicFilterGoVariadicParameterPHP\ValueAppJoinArrayOther\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsVariadicFilterGoVariadicParameterPHP.UntrustedAppFirstPart" class="TwigCallableBodies\ArgumentsVariadicFilterGoVariadicParameterPHP\UntrustedAppFirstPart\TwigExtension"/>
+    <service id="TwigCallableBodies.ArgumentsVariadicFilterPHPCallableNotReturn" class="TwigCallableBodies\ArgumentsVariadicFilterPHPCallableNotReturn\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedArgumentMethodDeclaredTraitGoesThrough.HelperTraitPassUntrusted" class="TwigCallableBodies\TaintedArgumentMethodDeclaredTraitGoesThrough\HelperTraitPassUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedArgumentMethodDeclaredTraitGoesThrough.HelperTraitEchoUntrusted" class="TwigCallableBodies\TaintedArgumentMethodDeclaredTraitGoesThrough\HelperTraitEchoUntrusted\TwigExtension"/>
+    <service id="TwigCallableBodies.TaintedArgumentMethodDeclaredTraitBodyEscapes" class="TwigCallableBodies\TaintedArgumentMethodDeclaredTraitBodyEscapes\TwigExtension"/>
+    <service id="TwigExpressionObjects.TaintedPropertyObjectFilterFunctionGives.ValueAppUserNameRaw" class="TwigExpressionObjects\TaintedPropertyObjectFilterFunctionGives\ValueAppUserNameRaw\TwigExtension"/>
+    <service id="TwigExpressionObjects.TaintedPropertyObjectFilterFunctionGives.AppUserNameRaw" class="TwigExpressionObjects\TaintedPropertyObjectFilterFunctionGives\AppUserNameRaw\TwigExtension"/>
+    <service id="TwigExpressionObjects.TaintedPropertyObjectFilterFunctionGives.ValueAppUsersFirstNameRaw" class="TwigExpressionObjects\TaintedPropertyObjectFilterFunctionGives\ValueAppUsersFirstNameRaw\TwigExtension"/>
+    <service id="TwigExpressionObjects.TaintedPropertyObjectFilterFunctionGives.MacroShowGivenGivenNameRaw" class="TwigExpressionObjects\TaintedPropertyObjectFilterFunctionGives\MacroShowGivenGivenNameRaw\TwigExtension"/>
+    <service id="TwigExpressionObjects.PropertyObjectFilterGivesNotAnotherClass.ValueAppTitleNameRaw" class="TwigExpressionObjects\PropertyObjectFilterGivesNotAnotherClass\ValueAppTitleNameRaw\TwigExtension"/>
+    <service id="TwigExpressionObjects.PropertyObjectFilterGivesNotAnotherClass.ValueAppUsersOtherNameRaw" class="TwigExpressionObjects\PropertyObjectFilterGivesNotAnotherClass\ValueAppUsersOtherNameRaw\TwigExtension"/>
+    <service id="TwigExpressionObjects.PropertyObjectFilterGivesNotAnotherClass.ValueAppUnknownNameRaw" class="TwigExpressionObjects\PropertyObjectFilterGivesNotAnotherClass\ValueAppUnknownNameRaw\TwigExtension"/>
+    <service id="TwigExpressionObjects.PropertyObjectFilterGivesNotAnotherClass.ValueAppTextNameRaw" class="TwigExpressionObjects\PropertyObjectFilterGivesNotAnotherClass\ValueAppTextNameRaw\TwigExtension"/>
+    <service id="TwigExpressionObjects.PropertyObjectFilterGivesNotAnotherClass.ValueAppUserIdRaw" class="TwigExpressionObjects\PropertyObjectFilterGivesNotAnotherClass\ValueAppUserIdRaw\TwigExtension"/>
+    <service id="TwigExpressionObjects.PHPBuiltinFilterLibraryReturningScalarNotGive" class="TwigExpressionObjects\PHPBuiltinFilterLibraryReturningScalarNotGive\TwigExtension"/>
+    <service id="TwigTaintingWithAnalyzer.TaintedParameterGoesThroughEscapingFilterName" class="TwigTaintingWithAnalyzer\TaintedParameterGoesThroughEscapingFilterName\TwigExtension"/>
+    <service id="TwigTaintingWithAnalyzer.TaintedParameterGoesThroughFiltersAttribute" class="Twig\Extension\AttributeExtension">
+      <argument>TwigTaintingWithAnalyzer\TaintedParameterGoesThroughFiltersAttribute\TwigRuntime</argument>
+    </service>
+    <service id="TwigTaintingWithAnalyzer.TaintedParameterDisplayedRawFilterExtension" class="TwigTaintingWithAnalyzer\TaintedParameterDisplayedRawFilterExtension\TwigExtension"/>
+    <service id="TwigTaintingWithAnalyzer.ExtensionConstructorNeedsNoArgumentsBuilt" class="TwigTaintingWithAnalyzer\ExtensionConstructorNeedsNoArgumentsBuilt\TwigExtension"/>
+    <service id="TwigTaintingWithAnalyzer.ExtensionConstructorFailsWithoutServicesBuilt" class="TwigTaintingWithAnalyzer\ExtensionConstructorFailsWithoutServicesBuilt\TwigExtension"/>
+  </services>
+</container>

@@ -47,7 +47,7 @@ The plugin determines the real return type by checking the given argument and ma
   - properties in custom `@Annotation` classes
   - public typed properties marked with `#[Required]` (setters marked with `#[Required]` are supported too). Reading such a property inside `__construct` is not reported, although it is only injected after construction.
 - Psalter can fix `InvalidConsoleArgumentValue` and `InvalidConsoleOptionValue` (integer modes become `InputArgument`/`InputOption` constants) and `RepositoryStringShortcut` (class name strings become `Entity::class`), e.g. `vendor/bin/psalter --issues=RepositoryStringShortcut`.
-- And [much more](https://github.com/psalm/psalm-plugin-symfony/tree/master/tests/acceptance/acceptance)!
+- And [much more](https://github.com/psalm/psalm-plugin-symfony/tree/5.x/tests/psalm)!
 
 ### Configuration
 
@@ -268,11 +268,11 @@ final class AccessorProvider implements AfterCodebasePopulatedInterface, Attribu
 }
 ```
 
-[See the cases of the PHP callables.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/TwigCallableBodies.feature)
-[See the cases of the arrow functions, `attribute()`, the escaping strategies and the included contexts.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/TwigArrowsAttributesEscapers.feature)
-[See the cases of the taint handlers.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/TwigTaintHandlers.feature)
+[See the cases of the PHP callables.](https://github.com/psalm/psalm-plugin-symfony/tree/5.x/tests/psalm/twig-extensions/fixtures/TwigCallableBodies)
+[See the cases of the arrow functions, `attribute()`, the escaping strategies and the included contexts.](https://github.com/psalm/psalm-plugin-symfony/tree/5.x/tests/psalm/twig-extensions/fixtures/TwigArrowsAttributesEscapers)
+[See the cases of the taint handlers.](https://github.com/psalm/psalm-plugin-symfony/tree/5.x/tests/psalm/twig-taint-handlers/fixtures/TwigTaintHandlers)
 
-[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/blob/master/tests/acceptance/acceptance/TwigTaintingWithAnalyzer.feature)
+[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/tree/5.x/tests/psalm/twig/fixtures/TwigTaintingWithAnalyzer)
 
 #### Cache Analyzer
 
@@ -287,7 +287,7 @@ To allow the analysis through the cached template files, you have to add the `tw
 </pluginClass>
 ```
 
-[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/blob/master/tests/acceptance/acceptance/TwigTaintingWithCachedTemplates.feature)
+[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/tree/5.x/tests/psalm/twig-cached-templates/fixtures/TwigTaintingWithCachedTemplates)
 
 ### Controller arguments tainting
 
@@ -312,7 +312,7 @@ A container parameter in a requirement (`'%app.supported_locales%'`) is read fro
 
 The parameters of routes configured in YAML, XML or PHP files are not sources, nor are those of the host of a route and the `AcceptHeader` objects of `#[MapRequestHeader]`.
 
-[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/ControllerArgumentTainting.feature)
+[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/tree/5.x/tests/psalm/default/fixtures/ControllerArgumentTainting)
 
 ### Symfony UX live components tainting
 
@@ -344,7 +344,7 @@ final class Chat
 The other live props aren't sources: the browser sends them back with a checksum the server checks. A `modifier` of
 a live prop can change it at runtime, which the analysis doesn't see.
 
-[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/LiveComponentTainting.feature)
+[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/tree/5.x/tests/psalm/live-component/fixtures/LiveComponentTainting)
 
 ### Symfony AI template variables
 
@@ -364,7 +364,7 @@ $platform->invoke('gpt-5', $messages, ['template_vars' => [
 
 The sinks are declared by Symfony AI: the plugin only connects the variables to the templates. Messages are built apart from the calls rendering them, so a template holds what every call gives to the variables it has a placeholder for. The variables of a call whose variable names Psalm does not know reach every template with a placeholder, and an expression template, or one whose content Psalm does not know, reads every variable.
 
-[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/AiTemplateTainting.feature)
+[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/tree/5.x/tests/psalm/symfony-ai/fixtures/AiTemplateTainting)
 
 ### Credits
 

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<container xmlns="http://symfony.com/schema/dic/services" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://symfony.com/schema/dic/services https://symfony.com/schema/dic/services/services-1.0.xsd">
+  <services>
+    <service id="twig" class="Twig\Environment" public="true">
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.UntrustedAppCleanStatic"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.UntrustedAppCleanMethod"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.UntrustedAppCleanFunction"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.UntrustedAppCleanLibrary"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.AppCleanUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.HelperCleanHelperUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.UntrustedAppHtmlspecialchars"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterMethodPHPCallNoPlugin.UntrustedAppEcho"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterMethodPHPCallNoPlugin.UntrustedAppLibrary"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterMethodPHPCallNoPlugin.HelperHelperUntrusted"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterMethodPHPCallNoPlugin.UntrustedJsonEncode"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenFilterBodyEscapesDisplayed"/></call>
+      <call method="addExtension"><argument type="service" id="TwigTaintHandlers.TaintedValueGivenJsonEncodeFilterFlags"/></call>
+    </service>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.UntrustedAppCleanStatic" class="TwigTaintHandlers\TaintedValueGivenFilterFunctionMethodPHPCall\UntrustedAppCleanStatic\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.UntrustedAppCleanMethod" class="TwigTaintHandlers\TaintedValueGivenFilterFunctionMethodPHPCall\UntrustedAppCleanMethod\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.UntrustedAppCleanFunction" class="TwigTaintHandlers\TaintedValueGivenFilterFunctionMethodPHPCall\UntrustedAppCleanFunction\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.UntrustedAppCleanLibrary" class="TwigTaintHandlers\TaintedValueGivenFilterFunctionMethodPHPCall\UntrustedAppCleanLibrary\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.AppCleanUntrusted" class="TwigTaintHandlers\TaintedValueGivenFilterFunctionMethodPHPCall\AppCleanUntrusted\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.HelperCleanHelperUntrusted" class="TwigTaintHandlers\TaintedValueGivenFilterFunctionMethodPHPCall\HelperCleanHelperUntrusted\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterFunctionMethodPHPCall.UntrustedAppHtmlspecialchars" class="TwigTaintHandlers\TaintedValueGivenFilterFunctionMethodPHPCall\UntrustedAppHtmlspecialchars\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterMethodPHPCallNoPlugin.UntrustedAppEcho" class="TwigTaintHandlers\TaintedValueGivenFilterMethodPHPCallNoPlugin\UntrustedAppEcho\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterMethodPHPCallNoPlugin.UntrustedAppLibrary" class="TwigTaintHandlers\TaintedValueGivenFilterMethodPHPCallNoPlugin\UntrustedAppLibrary\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterMethodPHPCallNoPlugin.HelperHelperUntrusted" class="TwigTaintHandlers\TaintedValueGivenFilterMethodPHPCallNoPlugin\HelperHelperUntrusted\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterMethodPHPCallNoPlugin.UntrustedJsonEncode" class="TwigTaintHandlers\TaintedValueGivenFilterMethodPHPCallNoPlugin\UntrustedJsonEncode\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenFilterBodyEscapesDisplayed" class="TwigTaintHandlers\TaintedValueGivenFilterBodyEscapesDisplayed\TwigExtension"/>
+    <service id="TwigTaintHandlers.TaintedValueGivenJsonEncodeFilterFlags" class="TwigTaintHandlers\TaintedValueGivenJsonEncodeFilterFlags\TwigExtension"/>
+  </services>
+</container>

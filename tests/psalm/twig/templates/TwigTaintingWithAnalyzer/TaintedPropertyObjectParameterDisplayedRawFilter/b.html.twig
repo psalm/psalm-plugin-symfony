@@ -1,0 +1,3 @@
+{% import 'TwigTaintingWithAnalyzer/TaintedPropertyObjectParameterDisplayedRawFilter/a.html.twig' as a %}
+{% macro middle(p) %}{{ a.leaf(p) }}{% endmacro %}
+{% macro unused(p) %}{{ p.id }}{% endmacro %}

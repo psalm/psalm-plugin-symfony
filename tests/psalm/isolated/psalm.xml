@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!-- The config of default/, for fixtures that would get the taints of others: calls of a method reach all its overrides -->
+<psalm
+    errorLevel="1"
+    findUnusedCode="false"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/>
+    </plugins>
+</psalm>

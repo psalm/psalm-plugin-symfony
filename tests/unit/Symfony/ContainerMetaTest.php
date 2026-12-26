@@ -25,7 +25,7 @@ class ContainerMetaTest extends TestCase
 
     public function setUp(): void
     {
-        $this->containerMeta = new ContainerMeta([__DIR__.'/../../acceptance/container.xml']);
+        $this->containerMeta = new ContainerMeta([__DIR__.'/../../fixture/container.xml']);
     }
 
     public function tearDown(): void
@@ -132,7 +132,7 @@ class ContainerMetaTest extends TestCase
     #[TestDox('one valid, one invalid file should not raise an issue')]
     public function testBothValidAndInvalidArray(): void
     {
-        $containerMeta = new ContainerMeta(['non-existent-file.xml', __DIR__.'/../../acceptance/container.xml']);
+        $containerMeta = new ContainerMeta(['non-existent-file.xml', __DIR__.'/../../fixture/container.xml']);
         $service = $containerMeta->get('service_container');
         $this->assertSame('Symfony\Component\DependencyInjection\ContainerInterface', $service->getClass());
     }

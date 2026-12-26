@@ -1,0 +1,1 @@
+{% macro show(first) %}{% for item in varargs[0] %}{{ item.name|raw }}{% endfor %}{% endmacro %}{{ _self.show(title, users) }}

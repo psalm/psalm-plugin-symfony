@@ -1,0 +1,7 @@
+{% extends 'TwigTaintingWithAnalyzer/ParameterTwigRenderingTaintedInheritance/base.html.twig' %}
+
+{% block body %}
+<h1>
+  {{ untrusted|raw }}
+</h1>
+{% endblock %}

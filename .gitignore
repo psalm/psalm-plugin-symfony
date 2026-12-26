@@ -3,6 +3,6 @@
 vendor
 composer.lock
 .php-cs-fixer.cache
-tests/_run
+.psalm-tester-*.xml
 /.idea
 /.phpunit.result.cache

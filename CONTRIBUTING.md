@@ -23,3 +23,38 @@ Example: `fix(console): keep the type of an option with a default value`
 `feat` and `!` raise the minor version, everything else the patch version.
 
 Three labels change the release notes: `release:removed` and `release:deprecation` move the PR to a section of that name, `release:skip-changelog` leaves it out.
+
+## Tests
+
+`composer test` runs the unit tests with PHPUnit, then the fixtures in `tests/psalm` with [psalm/tester](https://github.com/psalm/psalm-tester). A fixture is a PHP file that says which errors and types Psalm has to find in it:
+
+```php
+<?php // The title says what Psalm has to do
+
+// psalm-tester: requires symfony/http-foundation >=7
+
+namespace InputBag\SomeCase;
+
+use function Psalm\Testing\assertType;
+
+assertType('null|string', $request->query->get('foo'));
+$container->get('missing'); // error: ServiceNotFound "Service "missing" not found"
+```
+
+To add one, write `// error: ?` or `assertType('?', $value)` and let Psalm fill in the answers with `vendor/bin/psalm-tester bless <fixture>`. Check in the diff that they are what you expect.
+
+Each directory of `tests/psalm` with a `psalm.xml` is a suite, for one configuration of the plugin. Run one of them, or one fixture, with `composer test:psalm -- <path>`.
+
+Psalm analyzes all fixtures of a suite in one run, so what one declares or taints must not reach another:
+
+* Give each fixture a namespace equal to its path, and each Twig template a directory of that path in `templates/`.
+* The plugin looks up a method that a template calls by its name when it does not know the object, and all Twig extensions of a suite share one environment. That is why such names carry a number, as in `getIdStr12()` or `app34_escape`.
+* A fixture that needs a run without the others goes into a suite of its own, such as `isolated`.
+
+Some suites need more:
+
+* `twig-extensions`, `twig-taint-handlers` and `twig-issues-in-templates` expect errors in `support/` or `templates/`, which belong to every fixture. Run them as a whole, or a single fixture with `--whole-suite`.
+* In `twig-issues-in-templates`, an expected error is a comment in a template: `{# <?php // error: TaintedHtml ?> #}`.
+* `twig-cached-templates` has compiled templates in `cache/`. Compile them again after a change: `php tests/psalm/twig-cached-templates/compile.php`.
+
+`tests/psalter` has the files that Psalter fixes: `X.php` becomes `X.fixed.php`, or stays as it is without one.

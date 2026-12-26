@@ -1,0 +1,3 @@
+{% set first = users|first %}
+{% set last = users|last %}
+<h1>{{ first.id|raw }}{{ last['id']|raw }}</h1>

@@ -1,0 +1,2 @@
+{% macro show(organization) %}{% set manager = organization.manager %}<b>{{ manager.name|raw }}</b>{% endmacro %}
+<h1>{{ _self.show(organization) }}</h1>

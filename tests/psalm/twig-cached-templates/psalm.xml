@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<!-- Not every compiled template triggers every issue suppressed in the cache directory. Do not ignore the directory: its taints would be ignored too -->
+<psalm
+    errorLevel="2"
+    findUnusedCode="true"
+    loadLibraryPlugins="false"
+    allFunctionsGlobal="true"
+    findUnusedIssueHandlerSuppression="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="cache"/>
+        <directory name="support"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
+            <twigCachePath>cache</twigCachePath>
+        </pluginClass>
+    </plugins>
+    <issueHandlers>
+        <UnusedVariable errorLevel="info"/>
+        <ArgumentTypeCoercion>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+        </ArgumentTypeCoercion>
+        <PropertyTypeCoercion>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+        </PropertyTypeCoercion>
+        <ClassMustBeFinal>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+        </ClassMustBeFinal>
+        <InternalClass>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+        </InternalClass>
+        <InternalMethod>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+        </InternalMethod>
+        <InternalProperty>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+        </InternalProperty>
+        <MissingOverrideAttribute>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+        </MissingOverrideAttribute>
+        <PossiblyUnusedMethod>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+        </PossiblyUnusedMethod>
+        <UnevaluatedCode>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+        </UnevaluatedCode>
+        <UnusedProperty>
+            <errorLevel type="suppress"><directory name="cache"/></errorLevel>
+        </UnusedProperty>
+    </issueHandlers>
+</psalm>

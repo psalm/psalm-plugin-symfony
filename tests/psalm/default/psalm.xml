@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="1"
+    findUnusedCode="false"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/>
+    </plugins>
+    <issueHandlers>
+        <ArgumentTypeCoercion>
+            <errorLevel type="info">
+                <directory name="fixtures/Doctrine/RepositoryStringShortcut"/>
+            </errorLevel>
+        </ArgumentTypeCoercion>
+        <UndefinedClass>
+            <errorLevel type="info">
+                <directory name="fixtures/Doctrine/RepositoryStringShortcut"/>
+            </errorLevel>
+        </UndefinedClass>
+        <ForbiddenCode>
+            <errorLevel type="info">
+                <directory name="fixtures/RequestBagAccessorTainting"/>
+            </errorLevel>
+        </ForbiddenCode>
+        <PropertyNotSetInConstructor>
+            <errorLevel type="info">
+                <directory name="fixtures/ControllerArgumentTainting"/>
+            </errorLevel>
+        </PropertyNotSetInConstructor>
+        <!-- Request::get() is internal since Symfony 6.4 and deprecated since Symfony 7.4 -->
+        <InternalMethod>
+            <errorLevel type="info">
+                <directory name="fixtures/RequestGet"/>
+            </errorLevel>
+        </InternalMethod>
+        <DeprecatedMethod>
+            <errorLevel type="info">
+                <directory name="fixtures/RequestGet"/>
+            </errorLevel>
+        </DeprecatedMethod>
+    </issueHandlers>
+</psalm>

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<container xmlns="http://symfony.com/schema/dic/services" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://symfony.com/schema/dic/services https://symfony.com/schema/dic/services/services-1.0.xsd">
+  <services>
+    <!-- ContainerAlias/ConcreteClassBehindInterfaceAliasNotReported -->
+    <service id="ContainerAlias\ConcreteClassBehindInterfaceAliasNotReported\App\Service\Foo" class="ContainerAlias\ConcreteClassBehindInterfaceAliasNotReported\App\Service\Foo"/>
+    <service id="ContainerAlias\ConcreteClassBehindInterfaceAliasNotReported\App\Contract\FooInterface" alias="ContainerAlias\ConcreteClassBehindInterfaceAliasNotReported\App\Service\Foo"/>
+    <!-- ContainerDeadCode/MethodsContainerCallsServicesMarkedUsed -->
+    <service id="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Setters" class="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Setters">
+      <call method="setLogger"/>
+      <configurator service="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Configurator" method="configure"/>
+    </service>
+    <service id="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Configurator" class="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Configurator"/>
+    <service id="app.product" class="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Product">
+      <factory class="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\ProductFactory" method="create"/>
+    </service>
+    <service id="app.created_by_service" class="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Product">
+      <factory service="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\ProductFactory" method="build"/>
+    </service>
+    <service id="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\ProductFactory" class="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\ProductFactory"/>
+    <service id="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Resettable" class="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Resettable">
+      <tag name="kernel.reset" method="reset"/>
+    </service>
+    <service id="kernel" class="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Kernel" synthetic="true" public="true"/>
+    <service id="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Template" class="ContainerDeadCode\MethodsContainerCallsServicesMarkedUsed\App\Service\Template" abstract="true"/>
+    <!-- ContainerDeadCode/ServicesCompilerRemovedUnusedNotMarkedUsed -->
+    <service id="ContainerDeadCode\ServicesCompilerRemovedUnusedNotMarkedUsed\Used" class="ContainerDeadCode\ServicesCompilerRemovedUnusedNotMarkedUsed\Used" public="true"/>
+    <service id="ContainerDeadCode\ServicesCompilerRemovedUnusedNotMarkedUsed\Removed" class="ContainerDeadCode\ServicesCompilerRemovedUnusedNotMarkedUsed\Removed"/>
+    <!-- EventListener/KernelEventListenerTagMethodMarkedUsed -->
+    <service id="EventListener\KernelEventListenerTagMethodMarkedUsed\ResponseListener" class="EventListener\KernelEventListenerTagMethodMarkedUsed\ResponseListener" public="true">
+      <tag name="kernel.event_listener" method="onResponse"/>
+    </service>
+    <!-- EventListener/KernelEventListenerTagWithoutMethodCalls -->
+    <service id="EventListener\KernelEventListenerTagWithoutMethodCalls\NamedListener" class="EventListener\KernelEventListenerTagWithoutMethodCalls\NamedListener">
+      <tag name="kernel.event_listener" event="kernel.finish_request"/>
+      <tag name="kernel.event_listener" event="security.authentication.success"/>
+    </service>
+    <service id="EventListener\KernelEventListenerTagWithoutMethodCalls\InvokableListener" class="EventListener\KernelEventListenerTagWithoutMethodCalls\InvokableListener">
+      <tag name="kernel.event_listener" event="kernel.request"/>
+    </service>
+    <service id="EventListener\KernelEventListenerTagWithoutMethodCalls\TypedListener" class="EventListener\KernelEventListenerTagWithoutMethodCalls\TypedListener">
+      <tag name="kernel.event_listener"/>
+    </service>
+    <!-- EventListener/ListenersContainerRegisteredEventDispatcher -->
+    <service id="event_dispatcher" class="Symfony\Component\EventDispatcher\EventDispatcher" public="true">
+      <call method="addListener">
+        <argument>kernel.request</argument>
+        <argument type="collection">
+          <argument type="service_closure" id="app.subscriber"/>
+          <argument>onRequest</argument>
+        </argument>
+        <argument>0</argument>
+      </call>
+    </service>
+    <service id="security.event_dispatcher.main" class="Symfony\Component\EventDispatcher\EventDispatcher">
+      <call method="addListener">
+        <argument>Symfony\Component\Security\Http\Event\LoginSuccessEvent</argument>
+        <argument type="collection">
+          <argument type="service_closure" id="app.subscriber"/>
+          <argument>onLogin</argument>
+        </argument>
+        <argument>0</argument>
+      </call>
+    </service>
+    <service id="app.subscriber" class="EventListener\ListenersContainerRegisteredEventDispatcher\Subscriber">
+      <tag name="kernel.event_subscriber"/>
+    </service>
+    <!-- Routes/ControllersRoutesCacheNextContainerMarkedUsed -->
+    <service id="app.service_controller" class="Routes\ControllersRoutesCacheNextContainerMarkedUsed\ServiceController" public="true"/>
+    <!-- Doctrine/EntityListener/DoctrineOrmEntityListenerTagMethodMarkedUsed -->
+    <service id="app.my_service_listener" class="Doctrine\EntityListener\DoctrineOrmEntityListenerTagMethodMarkedUsed\ProductListener">
+      <tag name="doctrine.orm.entity_listener" entity="App\Entity\Product" event="prePersist" method="onPrePersist"/>
+    </service>
+    <!-- Doctrine/EntityListener/DoctrineOrmEntityListenerTagWithoutMethod -->
+    <service id="Doctrine\EntityListener\DoctrineOrmEntityListenerTagWithoutMethod\NamedListener" class="Doctrine\EntityListener\DoctrineOrmEntityListenerTagWithoutMethod\NamedListener">
+      <tag name="doctrine.orm.entity_listener" entity="App\Entity\Product" event="prePersist"/>
+    </service>
+    <service id="Doctrine\EntityListener\DoctrineOrmEntityListenerTagWithoutMethod\MappedListener" class="Doctrine\EntityListener\DoctrineOrmEntityListenerTagWithoutMethod\MappedListener">
+      <tag name="doctrine.orm.entity_listener"/>
+    </service>
+    <!-- Doctrine/EntityListener/DoctrineEventListenerTagCallsMethodNamedAfter -->
+    <service id="Doctrine\EntityListener\DoctrineEventListenerTagCallsMethodNamedAfter\FlushListener" class="Doctrine\EntityListener\DoctrineEventListenerTagCallsMethodNamedAfter\FlushListener">
+      <tag name="doctrine.event_listener" event="onFlush"/>
+    </service>
+    <!-- Messenger/MessageHandler/MessengerMessageHandlerDefaultsInvokeMarked -->
+    <service id="custom.id" class="Messenger\MessageHandler\MessengerMessageHandlerDefaultsInvokeMarked\DummyHandler">
+      <tag name="messenger.message_handler" method="" />
+    </service>
+    <!-- Messenger/MessageHandler/MessengerMessageHandlerMethodMarkedUsed -->
+    <service id="Messenger\MessageHandler\MessengerMessageHandlerMethodMarkedUsed\DummyHandler" class="Messenger\MessageHandler\MessengerMessageHandlerMethodMarkedUsed\DummyHandler">
+      <tag name="messenger.message_handler" method="onEvent" />
+    </service>
+    <!-- Validator/Callback/ValidatorCallbackAttributeMethodMarkedUsed -->
+    <service id="validator" class="Symfony\Component\Validator\Validator\ValidatorInterface" public="true"/>
+  </services>
+</container>

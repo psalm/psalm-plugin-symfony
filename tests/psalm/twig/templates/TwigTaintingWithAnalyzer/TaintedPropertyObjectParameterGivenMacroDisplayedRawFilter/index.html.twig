@@ -1,0 +1,2 @@
+{% macro show(person) %}<b>{{ person.name|raw }}</b>{% endmacro %}
+{% set shown = _self.show(user) %}{% set copy = shown %}<h1>{{ copy }}</h1>

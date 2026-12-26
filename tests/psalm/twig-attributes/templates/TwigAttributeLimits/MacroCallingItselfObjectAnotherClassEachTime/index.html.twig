@@ -1,0 +1,1 @@
+{% macro tree(node) %}{{ node.user.name|raw }}{{ _self.tree(node.next) }}{% endmacro %}{{ _self.tree(value) }}

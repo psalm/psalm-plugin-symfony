@@ -1,0 +1,3 @@
+{% macro field(label, value) %}{{ label }}: {{ value|raw }}{% endmacro %}
+{{ _self.field('id', user.id) }}
+{{ _self.field('name', user.name) }}

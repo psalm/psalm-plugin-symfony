@@ -1,0 +1,1 @@
+{% macro show(given) %}{{ _self.name(given.d) }}{% endmacro %}{% macro name(given) %}{{ given.user.name|raw }}{% endmacro %}{{ _self.show(value.b.c) }}

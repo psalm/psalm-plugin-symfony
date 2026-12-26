@@ -1,0 +1,2 @@
+{% macro show(value) %}<b>{{ value|raw }}</b>{% endmacro %}
+{% set shown = _self.show(name) %}<h1>{{ shown }}</h1>
