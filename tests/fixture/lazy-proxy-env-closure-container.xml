@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<container xmlns="http://symfony.com/schema/dic/services" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://symfony.com/schema/dic/services https://symfony.com/schema/dic/services/services-1.0.xsd">
+  <services>
+    <service id="dummy_private_service" class="Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService" public="false"/>
+    <service id="lazy_proxy_and_env_closure_service" class="App\SomeClass">
+      <argument type="lazy_proxy" id="dummy_private_service"/>
+      <argument type="lazy_proxy" id="dummy_private_service" on-invalid="null" interface="Psr\Log\LoggerInterface"/>
+      <argument type="lazy_proxy" id="dummy_private_service">
+        <interface>Psr\Log\LoggerInterface</interface>
+        <interface>Countable</interface>
+      </argument>
+      <argument type="env_closure">%env(bool:APP_DEBUG)%</argument>
+      <argument type="env_closure" stringable="true" default="fallback">%env(APP_SECRET)%</argument>
+    </service>
+  </services>
+</container>
