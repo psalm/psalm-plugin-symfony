@@ -1,0 +1,2 @@
+{% macro bold(untrusted) %}<b>{{ untrusted|raw }}</b>{% endmacro %}
+<h1>{{ _self.bold('safe') }} {{ untrusted }}</h1>

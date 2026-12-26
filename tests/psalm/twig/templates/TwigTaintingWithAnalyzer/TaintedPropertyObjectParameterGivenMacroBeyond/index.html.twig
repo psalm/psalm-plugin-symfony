@@ -1,0 +1,2 @@
+{% macro show() %}{% for person in varargs %}<b>{{ person.name|raw }}</b>{% endfor %}{% endmacro %}
+<h1>{{ _self.show(user) }}</h1>

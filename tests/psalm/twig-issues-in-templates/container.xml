@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<container xmlns="http://symfony.com/schema/dic/services" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://symfony.com/schema/dic/services https://symfony.com/schema/dic/services/services-1.0.xsd">
+  <services>
+    <service id="twig" class="Twig\Environment" public="true">
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.TaintedValueGivenFilterPHPCallableBuiltin"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ParameterSinkConditionalLiteralArgumentFilter.ShellTaintedShellDetected"/></call>
+      <call method="addExtension"><argument type="service" id="TwigCallableBodies.ParameterSinkConditionalLiteralArgumentFilter.SqlTaintedSqlDetectedTainted"/></call>
+    </service>
+    <service id="TwigCallableBodies.TaintedValueGivenFilterPHPCallableBuiltin" class="TwigCallableBodies\TaintedValueGivenFilterPHPCallableBuiltin\TwigExtension"/>
+    <service id="TwigCallableBodies.ParameterSinkConditionalLiteralArgumentFilter.ShellTaintedShellDetected" class="TwigCallableBodies\ParameterSinkConditionalLiteralArgumentFilter\ShellTaintedShellDetected\TwigExtension"/>
+    <service id="TwigCallableBodies.ParameterSinkConditionalLiteralArgumentFilter.SqlTaintedSqlDetectedTainted" class="TwigCallableBodies\ParameterSinkConditionalLiteralArgumentFilter\SqlTaintedSqlDetectedTainted\TwigExtension"/>
+  </services>
+</container>

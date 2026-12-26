@@ -1,0 +1,5 @@
+{% set some_local_var = untrusted %}
+{% set displayed_var = some_local_var %}
+<h1>
+  {{ displayed_var|raw }}
+</h1>

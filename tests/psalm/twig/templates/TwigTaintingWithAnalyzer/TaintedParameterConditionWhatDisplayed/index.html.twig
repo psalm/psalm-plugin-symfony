@@ -1,0 +1,3 @@
+<h1 class="{{ untrusted ? 'set' : 'unset' }}">
+  {{ (untrusted == 'a')|raw }} {{ (untrusted is empty)|raw }} {{ (untrusted|length + 1)|raw }}
+</h1>

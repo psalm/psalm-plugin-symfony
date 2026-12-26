@@ -1,0 +1,2 @@
+{% macro show() %}<b>safe</b>{% endmacro %}
+{% set shown = shown ? _self.show() : name %}<h1>{{ shown }}</h1>

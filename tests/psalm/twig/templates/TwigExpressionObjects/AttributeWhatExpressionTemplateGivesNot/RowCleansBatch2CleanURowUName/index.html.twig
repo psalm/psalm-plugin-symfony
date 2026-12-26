@@ -1,0 +1,1 @@
+{% for row in cleans|batch(2, clean) %}{% for u in row %}{{ u.name|raw }}{% endfor %}{% endfor %}

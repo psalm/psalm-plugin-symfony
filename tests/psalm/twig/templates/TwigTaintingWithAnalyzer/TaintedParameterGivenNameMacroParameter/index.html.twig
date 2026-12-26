@@ -1,0 +1,2 @@
+{% macro link(label, url) %}<a href="{{ url }}">{{ label|raw }}</a>{% endmacro %}
+<h1>{{ _self.link(url: '/', label: untrusted) }}</h1>

@@ -1,0 +1,2 @@
+{% macro all() %}{{ varargs|join(', ')|raw }}{% endmacro %}
+<h1>{{ _self.all('safe', untrusted) }}</h1>

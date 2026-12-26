@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="8"
+    findUnusedCode="false"
+    loadLibraryPlugins="false"
+    allFunctionsGlobal="true"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="templates"/>
+        <directory name="../twig-support"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <fileExtensions>
+        <extension name=".php"/>
+        <extension name=".twig" checker="../../../src/Twig/TemplateFileAnalyzer.php" scanner="../../../src/Twig/TemplateFileScanner.php"/>
+    </fileExtensions>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/>
+    </plugins>
+</psalm>

@@ -1,0 +1,2 @@
+{% import 'TwigTaintingWithAnalyzer/TaintedPropertyObjectParameterGivenMacroDisplayedRawFilterMacroAnother/leaves.html.twig' as leaves %}
+{% macro outer(organization) %}{{ leaves.show(organization.manager) }}{% endmacro %}

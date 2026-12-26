@@ -1,0 +1,1 @@
+{% for row in users|batch(2) %}{% for u in row %}{{ u.name|raw }}{% endfor %}{% endfor %}

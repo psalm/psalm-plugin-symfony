@@ -1,0 +1,5 @@
+{% set value = untrusted %}
+{% if condition %}
+  {% set value = 'literal' %}
+{% endif %}
+<h1>{{ value|raw }}</h1>

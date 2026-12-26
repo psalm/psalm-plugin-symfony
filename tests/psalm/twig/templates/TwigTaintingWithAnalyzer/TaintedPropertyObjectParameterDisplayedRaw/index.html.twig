@@ -1,0 +1,4 @@
+{% import 'TwigTaintingWithAnalyzer/TaintedPropertyObjectParameterDisplayedRaw/b.html.twig' as b %}
+{% macro outer(p) %}{{ b.middle(p) }}{% endmacro %}
+{% macro leaf(p) %}{{ p.name|raw }}{% endmacro %}
+{{ _self.outer(user) }}

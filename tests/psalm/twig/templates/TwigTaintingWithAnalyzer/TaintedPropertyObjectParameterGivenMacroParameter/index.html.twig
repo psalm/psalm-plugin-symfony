@@ -1,0 +1,2 @@
+{% macro show(user) %}<b>{{ user.name|raw }}</b>{% endmacro %}
+<h1>{{ _self.show(user) }}</h1>

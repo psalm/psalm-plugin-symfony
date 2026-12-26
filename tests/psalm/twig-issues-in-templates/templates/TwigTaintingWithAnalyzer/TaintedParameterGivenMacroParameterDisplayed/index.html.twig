@@ -1,0 +1,2 @@
+{% macro link(label, url) %}<a href="{{ url }}">{{ label|raw }}</a>{% endmacro %} {# <?php // error: TaintedUrlScheme ?> #}
+<h1>{{ _self.link('<i>home</i>', untrusted) }}</h1>

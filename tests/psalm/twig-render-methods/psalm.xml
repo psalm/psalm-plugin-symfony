@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="2"
+    findUnusedCode="true"
+    loadLibraryPlugins="false"
+    allFunctionsGlobal="true"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="templates"/>
+        <directory name="views"/>
+        <directory name="support"/>
+        <directory name="../twig-support"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <fileExtensions>
+        <extension name=".php"/>
+        <extension name=".twig" checker="../../../src/Twig/TemplateFileAnalyzer.php" scanner="../../../src/Twig/TemplateFileScanner.php"/>
+    </fileExtensions>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
+            <twigRenderMethod>Renderer::render</twigRenderMethod>
+            <twigRenderMethod templateArgument="1" contextArgument="2">\StaticRenderer::fetch</twigRenderMethod>
+            <twigRenderMethod templateArgument="1" contextArgument="2">ImpureStaticRenderer::fetch</twigRenderMethod>
+            <twigRenderMethod>RendererInterface::show</twigRenderMethod>
+            <twigRenderMethod templateArgument="1" contextArgument="2" templateDirectoryArgument="0">DirectoryRenderer::fetch</twigRenderMethod>
+            <twigConstant name="EMAILS_DIRECTORY">/../../templates/TwigTaintingWithRenderMethods/TaintedParameterRenderMethodNamingTemplateDirectoryGiven/emails</twigConstant>
+        </pluginClass>
+    </plugins>
+    <issueHandlers>
+        <UnusedParam errorLevel="info"/>
+        <UnusedClass errorLevel="info"/>
+        <PossiblyUnusedMethod errorLevel="info"/>
+    </issueHandlers>
+</psalm>

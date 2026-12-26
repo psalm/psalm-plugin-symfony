@@ -1,0 +1,2 @@
+{% macro list(organization) %}{% for u in organization.users %}<li>{{ u.name|raw }}</li>{% endfor %}{% endmacro %}
+<ul>{{ _self.list(organization) }}</ul>

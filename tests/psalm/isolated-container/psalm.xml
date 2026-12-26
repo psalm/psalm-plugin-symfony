@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!-- The config of container/, for a fixture that would find a class loaded by another one -->
+<psalm
+    errorLevel="1"
+    findUnusedCode="false"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
+            <containerXml>../../fixture/container.xml</containerXml>
+        </pluginClass>
+    </plugins>
+</psalm>

@@ -1,0 +1,3 @@
+{% embed 'TwigTaintingWithAnalyzer/TaintedParameterDisplayedRawFilterBlock/part.html.twig' %}
+  {% block content %}{{ untrusted|raw }}{% endblock %}
+{% endembed %}
