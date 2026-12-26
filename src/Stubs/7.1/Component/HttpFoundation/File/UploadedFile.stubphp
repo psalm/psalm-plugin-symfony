@@ -1,0 +1,15 @@
+<?php
+
+namespace Symfony\Component\HttpFoundation\File;
+
+class UploadedFile extends File
+{
+    /**
+     * Returns the original file full path.
+     *
+     * This should not be considered as a safe value to use for a file name/path on your servers.
+     *
+     * @psalm-taint-source input
+     */
+    public function getClientOriginalPath(): string {}
+}

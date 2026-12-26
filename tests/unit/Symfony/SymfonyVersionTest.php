@@ -38,6 +38,37 @@ class SymfonyVersionTest extends TestCase
         $this->assertNull(SymfonyVersion::detectMajorVersion('symfony/not-installed'));
     }
 
+    #[DataProvider('minimumVersions')]
+    public function testComparesTheVersionOfAPackage(bool $expected, string $installedVersion, ?string $configuredMajorVersion = null): void
+    {
+        $installed = InstalledVersions::getAllRawData()[0];
+        $package = ['pretty_version' => $installedVersion, 'version' => $installedVersion, 'reference' => null, 'type' => 'library', 'install_path' => __DIR__, 'aliases' => [], 'dev_requirement' => false];
+
+        try {
+            InstalledVersions::reload(['root' => $installed['root'], 'versions' => ['symfony/fake' => $package] + $installed['versions']]);
+            $this->assertSame($expected, SymfonyVersion::isAtLeast('7.3', 'symfony/fake', $configuredMajorVersion));
+        } finally {
+            InstalledVersions::reload($installed);
+        }
+    }
+
+    /**
+     * @return iterable<array{0: bool, 1: string, 2?: string}>
+     */
+    public static function minimumVersions(): iterable
+    {
+        yield 'older major version' => [false, '6.4.30.0'];
+        yield 'older minor version' => [false, '7.2.9.0'];
+        yield 'the version itself' => [true, '7.3.0.0'];
+        yield 'beta of the version' => [true, '7.3.0.0-beta1'];
+        yield 'branch of the version' => [true, '7.3.9999999.9999999-dev'];
+        yield 'two digits' => [true, '7.10.0.0'];
+        yield 'newer major version' => [true, '8.0.0.0'];
+        yield 'branch without a version' => [true, 'dev-main'];
+        yield 'configured older major version' => [false, '8.0.0.0', '6'];
+        yield 'configured same major version' => [true, '6.4.0.0', '7'];
+    }
+
     #[DataProvider('normalizedVersions')]
     public function testReadsTheMajorVersion(?string $normalizedVersion, ?string $majorVersion): void
     {
