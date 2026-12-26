@@ -7,6 +7,7 @@ use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Psalm\Exception\ConfigException;
 use Psalm\SymfonyPsalmPlugin\Symfony\ContainerMeta;
+use Symfony\Component\DependencyInjection\Argument\AbstractArgument;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Exception\ParameterNotFoundException;
@@ -95,6 +96,23 @@ class ContainerMetaTest extends TestCase
         self::assertSame(ContainerInterface::NULL_ON_INVALID_REFERENCE, $arguments[1]->getInvalidBehavior());
         self::assertSame('%env(bool:APP_DEBUG)%', $arguments[3]);
         self::assertSame('%env(APP_SECRET)%', $arguments[4]);
+    }
+
+    #[TestDox('tagged_class_map (Symfony 8.2) arguments')]
+    public function testTaggedClassMapArguments(): void
+    {
+        if (Kernel::MAJOR_VERSION < 8) {
+            self::markTestSkipped('The plugin uses its own container loader since Symfony 8.');
+        }
+
+        $containerMeta = new ContainerMeta([__DIR__.'/../../fixture/tagged-class-map-container.xml']);
+        $arguments = $containerMeta->get('tagged_class_map_service')->getArguments();
+
+        self::assertCount(4, $arguments);
+        foreach ([0, 1, 2] as $index) {
+            self::assertInstanceOf(AbstractArgument::class, $arguments[$index]);
+        }
+        self::assertSame('last', $arguments[3]);
     }
 
     #[TestDox('with non-existent xml file')]

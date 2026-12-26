@@ -372,6 +372,7 @@
       <xsd:enumeration value="tagged_locator" />
       <xsd:enumeration value="lazy_proxy" />
       <xsd:enumeration value="env_closure" />
+      <xsd:enumeration value="tagged_class_map" />
     </xsd:restriction>
   </xsd:simpleType>
 
