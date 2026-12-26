@@ -20,7 +20,7 @@ Feature: MapQueryString and MapRequestPayload
         #[Route('/search')]
         public function search(#[MapQueryString] SearchQuery $query): Response
         {
-          return new Response($query->q);
+          return new Response(htmlspecialchars($query->q, ENT_QUOTES));
         }
       }
       """
@@ -46,7 +46,7 @@ Feature: MapQueryString and MapRequestPayload
         #[Route('/users', methods: ['POST'])]
         public function create(#[MapRequestPayload] CreateUserInput $input): Response
         {
-          return new Response($input->name);
+          return new Response(htmlspecialchars($input->name, ENT_QUOTES));
         }
       }
       """
@@ -77,7 +77,7 @@ Feature: MapQueryString and MapRequestPayload
         #[Route('/users', methods: ['POST'])]
         public function create(#[MapRequestPayload] CreateUserInput $input): Response
         {
-          return new Response($input->address->city);
+          return new Response(htmlspecialchars($input->address->city, ENT_QUOTES));
         }
       }
       """
@@ -113,7 +113,7 @@ Feature: MapQueryString and MapRequestPayload
         #[Route('/foo', methods: ['POST'])]
         public function create(#[MapRequestPayload] Node $node): Response
         {
-          return new Response((string) $node->parent);
+          return new Response(htmlspecialchars((string) $node->parent, ENT_QUOTES));
         }
         public function unused(): void {}
       }
