@@ -36,7 +36,6 @@ use PhpParser\NodeFinder;
 use Psalm\Codebase;
 use Psalm\Context;
 use Psalm\Internal\Analyzer\ClassLikeAnalyzer;
-use Psalm\Internal\Codebase\ConstantTypeResolver;
 use Psalm\Internal\Codebase\InternalCallMapHandler;
 use Psalm\Internal\MethodIdentifier;
 use Psalm\Internal\Type\TypeExpander;
@@ -633,10 +632,9 @@ final class AutowireCallableHandler implements AfterClassLikeVisitInterface, Aft
             if ($name !== $argument->name && (null !== $argument->name || $i !== $position)) {
                 continue;
             }
-            $type = $argument->type;
-            $atomic = $type instanceof Union ? ($type->isSingle() ? $type->getSingleAtomic() : null) : ConstantTypeResolver::resolve($codebase->classlikes, $type);
+            $type = $codebase->getAttributeArgType($argument);
 
-            return $atomic;
+            return $type->isSingleAtomic() ? $type->getSingleAtomic() : null;
         }
 
         return null;

@@ -15,6 +15,7 @@ use Psalm\Plugin\EventHandler\Event\AfterExpressionAnalysisEvent;
 use Psalm\Plugin\EventHandler\Event\AfterMethodCallAnalysisEvent;
 use Psalm\StatementsSource;
 use Psalm\SymfonyPsalmPlugin\Exception\TemplateNameUnresolvedException;
+use Psalm\Type;
 use Psalm\Type\Atomic\TKeyedArray;
 use Psalm\Type\Union;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -108,18 +109,13 @@ final class AnalyzedTemplatesTainter implements AfterMethodCallAnalysisInterface
 
         // Taints going _in_ the template: those of the parameters of this call, rather than of every call to the
         // method. Each variable of the template holds the parameter of its name.
-        $parameters = $statements_source->getNodeTypeProvider()->getType($args[$renderMethod['context']]->value);
-        if (null === $parameters) {
-            return;
-        }
+        $parameters = $statements_source->getNodeTypeProvider()->getType($args[$renderMethod['context']]->value) ?? Type::getMixed();
+        Context::taintTemplateContextAttributes($codebase, $templateName, $parameters);
 
         $parameterNames = [];
         foreach ($parameters->getAtomicTypes() as $atomic) {
             if ($atomic instanceof TKeyedArray) {
                 $parameterNames = [...$parameterNames, ...array_map('strval', array_keys($atomic->properties))];
-                foreach ($atomic->properties as $parameterName => $parameterType) {
-                    Context::taintTemplateVariableAttributes($codebase, $templateName, (string) $parameterName, $parameterType);
-                }
             }
         }
 

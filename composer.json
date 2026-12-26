@@ -15,19 +15,22 @@
     },
     "require": {
         "php": ">=8.2",
+        "ext-ctype": "*",
         "ext-simplexml": "*",
-        "psalm/psalm-plugin-api": "^0.4.2 || ^0.5",
-        "vimeo/psalm": "^7.13@stable || dev-master"
+        "psalm/psalm-plugin-api": "^0.5.10",
+        "vimeo/psalm": "^7.49@stable || dev-master"
     },
     "require-dev": {
         "doctrine/annotations": "^1.8 || ^2",
         "doctrine/orm": "^2.9 || ^3.6",
-        "phpunit/phpunit": "^7.5 || ^9.5",
+        "phpunit/phpunit": "^11.5 || ^12.5 || ^13.0",
         "symfony/cache-contracts": "^1.0 || ^2.0 || ^3.0",
         "symfony/console": "*",
+        "symfony/dotenv": "^5.0 || ^6.0 || ^7.0 || ^8.0",
         "symfony/expression-language": "^5.0 || ^6.0 || ^7.0 || ^8.0",
         "symfony/form": "^5.0 || ^6.0 || ^7.0 || ^8.0",
         "symfony/framework-bundle": "^5.0 || ^6.0 || ^7.0 || ^8.0",
+        "symfony/mailer": "^5.0 || ^6.0 || ^7.0 || ^8.0",
         "symfony/messenger": "^5.0 || ^6.0 || ^7.0 || ^8.0",
         "symfony/mime": "^5.0 || ^6.0 || ^7.0 || ^8.0",
         "symfony/process": "^5.0 || ^6.0 || ^7.0 || ^8.0",

@@ -34,11 +34,17 @@ use Webmozart\Assert\Assert;
 final class ConsoleHandler implements AfterMethodCallAnalysisInterface
 {
     /**
-     * @var Union[]
+     * The types of the arguments by the class that defines them, then by name: another class may give the same name
+     * another type, and which classes are analysed first depends on the files each thread gets.
+     *
+     * @var array<string, array<string, Union>>
      */
     private static array $arguments = [];
     /**
-     * @var Union[]
+     * The types of the options by the class that defines them, then by name: another class may give the same name
+     * another type, and which classes are analysed first depends on the files each thread gets.
+     *
+     * @var array<string, array<string, Union>>
      */
     private static array $options = [];
 
@@ -65,8 +71,8 @@ final class ConsoleHandler implements AfterMethodCallAnalysisInterface
                     break;
                 }
 
-                if (isset(self::$arguments[$identifier])) {
-                    $event->setReturnTypeCandidate(self::$arguments[$identifier]);
+                if (isset(self::$arguments[(string) $event->getContext()->self][$identifier])) {
+                    $event->setReturnTypeCandidate(self::$arguments[(string) $event->getContext()->self][$identifier]);
                 }
                 break;
             case 'Symfony\Component\Console\Command\Command::addoption':
@@ -78,8 +84,8 @@ final class ConsoleHandler implements AfterMethodCallAnalysisInterface
                     break;
                 }
 
-                if (isset(self::$options[$identifier])) {
-                    $event->setReturnTypeCandidate(self::$options[$identifier]);
+                if (isset(self::$options[(string) $event->getContext()->self][$identifier])) {
+                    $event->setReturnTypeCandidate(self::$options[(string) $event->getContext()->self][$identifier]);
                 }
                 break;
             case 'Symfony\Component\Console\Command\Command::setdefinition':
@@ -167,7 +173,7 @@ final class ConsoleHandler implements AfterMethodCallAnalysisInterface
             $returnTypes->removeType('null');
         }
 
-        self::$arguments[$identifier] = $returnTypes->freeze();
+        self::$arguments[(string) $event->getContext()->self][$identifier] = $returnTypes->freeze();
     }
 
     /**
@@ -239,7 +245,7 @@ final class ConsoleHandler implements AfterMethodCallAnalysisInterface
             $returnTypes = new MutableUnion([new TArray([new Union([new TInt()]), $returnTypes->freeze()])]);
         }
 
-        self::$options[$identifier] = $returnTypes->freeze();
+        self::$options[(string) $event->getContext()->self][$identifier] = $returnTypes->freeze();
     }
 
     /**

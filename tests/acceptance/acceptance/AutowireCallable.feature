@@ -110,6 +110,87 @@ Feature: Autowired callables
     When I run Psalm
     Then I see no errors
 
+  Scenario: The arguments of a callable attribute may name constants
+    Given I have the following code
+      """
+      <?php
+      use Symfony\Component\DependencyInjection\Attribute\AutowireCallable;
+
+      final class Consumer {
+          public function __construct(
+              #[AutowireCallable(service: Formatter::class, method: Names::METHOD)]
+              private Closure $format,
+              #[AutowireCallable(callable: [Formatter::class, Names::STATIC_METHOD])]
+              private Closure $repeat,
+          ) {}
+
+          public function run(string $value): string {
+              return ($this->format)($value).($this->repeat)($value);
+          }
+      }
+
+      final class Formatter {
+          public function format(string $value): string { return $value; }
+          public static function repeat(string $value): string { return $value.$value; }
+      }
+
+      final class Names {
+          public const METHOD = 'format';
+          public const STATIC_METHOD = 'repeat';
+      }
+      """
+    When I run Psalm
+    Then I see no errors
+
+  Scenario: A constant that refers to itself leaves the service closure as declared
+    Given I have the following code
+      """
+      <?php
+      use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
+
+      final class Consumer {
+          public function __construct(
+              #[AutowireServiceClosure(Names::CIRCULAR)]
+              public Closure $formatter,
+          ) {}
+      }
+
+      final class Names {
+          public const CIRCULAR = self::CIRCULAR;
+      }
+      """
+    When I run Psalm
+    Then I see these errors
+      | Type              | Message                                                                                                                             |
+      | MixedArgument     | Argument 1 of Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure::__construct cannot be mixed, expecting string |
+      | CircularReference | Constant Names::CIRCULAR contains a circular reference                                                                              |
+      | CircularReference | Constant Names::CIRCULAR contains a circular reference                                                                              |
+    And I see no other errors
+
+  Scenario: A constant with several possible values leaves the callable as declared
+    Given I have the following code
+      """
+      <?php
+      use Symfony\Component\DependencyInjection\Attribute\AutowireCallable;
+
+      final class Consumer {
+          public function __construct(
+              #[AutowireCallable(callable: Names::CALLABLE)]
+              public Closure $format,
+          ) {}
+      }
+
+      final class Names {
+          public const CALLABLE = PHP_VERSION_ID >= 80500 ? 'Formatter::unknown' : 'Formatter::format';
+      }
+
+      final class Formatter {
+          public static function format(string $value): string { return $value; }
+      }
+      """
+    When I run Psalm
+    Then I see no errors
+
   Scenario: A service closure returns the service type
     Given I have the following code
       """

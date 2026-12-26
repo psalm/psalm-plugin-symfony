@@ -159,6 +159,18 @@ To leverage the real Twig file analyzer, you have to configure a checker and a s
 
 Without the scanner, Psalm also parses the templates as PHP, and reports parse errors for those containing `<?php`.
 
+A template the analyzer can't parse, like one using a filter, a function or a tag it doesn't know, isn't analyzed, and raises an `UnanalyzedTwigTemplate` issue.
+This usually means that the plugin doesn't know the Twig extensions of the application: [configure `containerXml`](#configuration).
+To keep the issue from failing the analysis:
+
+```xml
+<issueHandlers>
+    <PluginIssue name="UnanalyzedTwigTemplate" errorLevel="info"/>
+</issueHandlers>
+```
+
+A template rendered, included or extended by a name the analyzer can't find, like those of a Twig namespace (`@App/page.html.twig`), raises no issue: the variables it is given aren't followed into it.
+
 The analyzer follows the calls of `Twig\Environment::render()`, `AbstractController::render()` and `AbstractController::renderView()`, and of the methods overriding them.
 If your application renders templates through methods of its own, add them to the plugin configuration with the arguments (counted from 0, by default 0 and 1) naming the template and giving its variables.
 The calls of the methods overriding them, and of those of the classes implementing them when they are of an interface, are followed as well:
@@ -234,9 +246,26 @@ final class AppExtension extends AbstractExtension
 
 - A callable's `@psalm-taint-escape`, `@psalm-taint-sink` (conditional ones too, resolved with the call's literal arguments), `@psalm-flow`, `@psalm-taint-source` and `@psalm-taint-specialize` work as in PHP calls.
 - `html`, `html_attr`, `js` and `css` remove `html` and `has_quotes`; `url` also removes `url_component` and `header`. A custom strategy goes through the escaper a `setEscaper()` call in the scanned PHP files registers.
-- `attribute(item, name)` with a name only known when rendering may call any public method of `item`.
+- `attribute(item, name)` with a name only known when rendering may call any public method of `item`, and gives the name to its magic methods.
+- An attribute that isn't a public property or a method of its object, like `user.name`, gives what `offsetGet()`, `__get()` (if there is an `__isset()`, without which Twig doesn't call it) or `__call()` returns; `user['name']` only what `offsetGet()` returns.
+- A macro or a template calling itself is followed until it is given types it was already given. If it is given others each time, like an ever deeper array, arrays are not followed beyond the 8th call, and generic objects keep only their class.
 - In an included template, a `needs_context` callable gets the including template's context (unless `only`) and the `with` variables.
 - `AddTaintsInterface` and `RemoveTaintsInterface` handlers (like Psalm's own for `json_encode()` and `htmlspecialchars()`) get the call's PHP counterpart: a `FuncCall`, `StaticCall` or `MethodCall` with the template's literal arguments.
+
+A plugin knowing more about the attributes of some classes, like those of an ORM whose `__get()` calls a method named after the attribute, can give their taint flows with an `AttributeProviderInterface` (experimental: it uses internal classes of Psalm, which can change in any release).
+Register it before the analysis, for example in an `AfterCodebasePopulatedInterface` handler:
+
+```php
+final class AccessorProvider implements AfterCodebasePopulatedInterface, AttributeProviderInterface
+{
+    public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
+    {
+        Context::addAttributeProvider(self::class);
+    }
+
+    // public static function getAttributeSources(...)
+}
+```
 
 [See the cases of the PHP callables.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/TwigCallableBodies.feature)
 [See the cases of the arrow functions, `attribute()`, the escaping strategies and the included contexts.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/TwigArrowsAttributesEscapers.feature)

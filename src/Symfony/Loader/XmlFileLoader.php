@@ -602,7 +602,7 @@ class XmlFileLoader extends FileLoader
                     $arguments[$key] = new Reference($arg->getAttribute('id'), $invalidBehavior);
                     break;
                 case 'env_closure':
-                    // Symfony 8.2+ dumps the env expression as text; the closure itself only exists at runtime.
+                    // Symfony 8.1+ dumps the env expression as text; the closure itself only exists at runtime.
                     $arguments[$key] = $arg->nodeValue;
                     break;
                 case 'expression':

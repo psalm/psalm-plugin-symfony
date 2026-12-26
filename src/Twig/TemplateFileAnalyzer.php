@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Psalm\SymfonyPsalmPlugin\Twig;
 
 use Psalm\Codebase;
+use Psalm\CodeLocation;
 use Psalm\Context as PsalmContext;
 use Psalm\Internal\Analyzer\FileAnalyzer;
+use Psalm\IssueBuffer;
+use Psalm\SymfonyPsalmPlugin\Issue\UnanalyzedTwigTemplate;
 use Twig\Environment;
 use Twig\Error\Error;
 use Twig\Extension\ExtensionInterface;
 use Twig\Loader\ArrayLoader;
 use Twig\Loader\FilesystemLoader;
+use Twig\Node\Node;
 use Twig\NodeTraverser;
 use Twig\Source;
 
@@ -20,7 +24,9 @@ use Twig\Source;
  */
 final class TemplateFileAnalyzer extends FileAnalyzer
 {
-    private static string $rootPath = 'templates';
+    public const DEFAULT_ROOT_PATH = 'templates';
+
+    private static string $rootPath = self::DEFAULT_ROOT_PATH;
 
     /**
      * @var list<array{class-string, ?class-string}>
@@ -59,19 +65,37 @@ final class TemplateFileAnalyzer extends FileAnalyzer
             $tree = $twig->parse($twig->tokenize($twig_source));
         } catch (Error $error) {
             // e.g. a filter of an extension the analysis was not given
-            $this->project_analyzer->progress->warning(\sprintf('The taints of the Twig template %s are not analyzed: %s', $local_file_name, $error->getMessage()));
+            $line = max(1, $error->getTemplateLine());
+            $lines = explode("\n", $codebase->getFileContents($this->file_path));
+            $start = \strlen(implode("\n", \array_slice($lines, 0, $line - 1))) + (1 < $line ? 1 : 0);
+            IssueBuffer::maybeAdd(new UnanalyzedTwigTemplate(
+                $error->getRawMessage(),
+                new CodeLocation\Raw(implode("\n", $lines), $this->file_path, $this->file_name, $start, $start + \strlen($lines[$line - 1] ?? '')),
+            ));
 
             return;
         }
 
         $twigContext = new Context($twig_source, $taint, $twig, $codebase, $this, $file_context ?? new PsalmContext());
 
+        // where in the markup the template, and the templates it embeds, print each value
+        $positions = new PrintPositionVisitor();
+        $positionTraverser = new NodeTraverser($twig, [$positions]);
+        $positionTraverser->traverse($tree);
+        /** @var iterable<Node> $embeddedTemplates */
+        $embeddedTemplates = $tree->getAttribute('embedded_templates') ?? [];
+        foreach ($embeddedTemplates as $embeddedTemplate) {
+            $positionTraverser->traverse($embeddedTemplate);
+        }
+
         $traverser = new NodeTraverser($twig, [
-            new TaintAnalysisVisitor($twigContext),
+            new TaintAnalysisVisitor($twigContext, $positions),
         ]);
 
         $traverser->traverse($tree);
 
+        // the objects its functions give don't depend on what it is rendered with
+        TemplateEvaluator::evaluate($codebase, $taint, $twig, $local_file_name, []);
         $twigContext->taintUnassignedVariables($local_file_name);
         $twigContext->taintSinks($local_file_name);
     }

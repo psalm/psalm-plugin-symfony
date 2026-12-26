@@ -1,0 +1,13 @@
+<?php
+
+namespace Symfony\Component\Process\Messenger;
+
+class RunProcessMessage implements \Stringable
+{
+    /**
+     * Create a process message instance that will instantiate a Process using the fromShellCommandline method.
+     *
+     * @psalm-taint-sink shell $command
+     */
+    public static function fromShellCommandline(string $command, ?string $cwd = null, ?array $env = null, mixed $input = null, ?float $timeout = 60): self {}
+}

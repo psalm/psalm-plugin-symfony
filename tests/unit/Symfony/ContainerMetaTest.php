@@ -2,6 +2,8 @@
 
 namespace Psalm\SymfonyPsalmPlugin\Tests\Symfony;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Psalm\Exception\ConfigException;
 use Psalm\SymfonyPsalmPlugin\Symfony\ContainerMeta;
@@ -12,9 +14,7 @@ use Symfony\Component\DependencyInjection\Exception\ServiceNotFoundException;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\Kernel;
 
-/**
- * @testdox ContainerMetaTest
- */
+#[TestDox('ContainerMetaTest')]
 class ContainerMetaTest extends TestCase
 {
     /**
@@ -32,10 +32,8 @@ class ContainerMetaTest extends TestCase
         unset($this->containerMeta);
     }
 
-    /**
-     * @testdox service attributes
-     * @dataProvider publicServices
-     */
+    #[TestDox('service attributes')]
+    #[DataProvider('publicServices')]
     public function testServices(string $id, string $className, bool $isPublic): void
     {
         $serviceDefinition = $this->containerMeta->get($id);
@@ -44,7 +42,7 @@ class ContainerMetaTest extends TestCase
         $this->assertSame($isPublic, $serviceDefinition->isPublic());
     }
 
-    public function publicServices(): iterable
+    public static function publicServices(): iterable
     {
         yield [
             'id' => 'service_container',
@@ -79,12 +77,15 @@ class ContainerMetaTest extends TestCase
         self::assertNull($this->containerMeta->getSubscribedServiceIds('UnregisteredClass'));
     }
 
-    /**
-     * @testdox lazy_proxy and env_closure arguments (Symfony 8.2)
-     */
+    #[TestDox('lazy_proxy (Symfony 8.2) and env_closure (Symfony 8.1) arguments')]
     public function testLazyProxyAndEnvClosureArguments(): void
     {
-        $arguments = $this->containerMeta->get('lazy_proxy_and_env_closure_service')->getArguments();
+        if (Kernel::MAJOR_VERSION < 8) {
+            self::markTestSkipped('The plugin uses its own container loader since Symfony 8.');
+        }
+
+        $containerMeta = new ContainerMeta([__DIR__.'/../../fixture/lazy-proxy-env-closure-container.xml']);
+        $arguments = $containerMeta->get('lazy_proxy_and_env_closure_service')->getArguments();
 
         self::assertCount(5, $arguments);
         foreach ([0, 1, 2] as $index) {
@@ -96,27 +97,21 @@ class ContainerMetaTest extends TestCase
         self::assertSame('%env(APP_SECRET)%', $arguments[4]);
     }
 
-    /**
-     * @testdox with non-existent xml file
-     */
+    #[TestDox('with non-existent xml file')]
     public function testInvalidFile(): void
     {
         $this->expectException(ConfigException::class);
         $this->containerMeta = new ContainerMeta(['non-existent-file.xml']);
     }
 
-    /**
-     * @testdox get non existent service
-     */
+    #[TestDox('get non existent service')]
     public function testNonExistentService(): void
     {
         $this->expectException(ServiceNotFoundException::class);
         $this->assertNull($this->containerMeta->get('non-existent-service'));
     }
 
-    /**
-     * @testdox one valid, one invalid file should not raise an issue
-     */
+    #[TestDox('one valid, one invalid file should not raise an issue')]
     public function testBothValidAndInvalidArray(): void
     {
         $containerMeta = new ContainerMeta(['non-existent-file.xml', __DIR__.'/../../acceptance/container.xml']);
@@ -147,15 +142,13 @@ class ContainerMetaTest extends TestCase
         ], $this->containerMeta->getParameter('nested_collection'));
     }
 
-    /**
-     * @dataProvider guessParameterTypeProvider
-     */
+    #[DataProvider('guessParameterTypeProvider')]
     public function testGuessParameterType(?array $expectedTypes, string $parameterName): void
     {
         $this->assertSame($expectedTypes, $this->containerMeta->guessParameterType($parameterName));
     }
 
-    public function guessParameterTypeProvider(): iterable
+    public static function guessParameterTypeProvider(): iterable
     {
         yield [['string'], 'kernel.environment'];
         yield [['bool'], 'debug_enabled'];
@@ -178,16 +171,14 @@ class ContainerMetaTest extends TestCase
         $this->containerMeta->getParameter('non_existent');
     }
 
-    /**
-     * @dataProvider serviceLocatorProvider
-     */
+    #[DataProvider('serviceLocatorProvider')]
     public function testGetServiceWithContext(string $id, string $contextClass, string $expectedClass): void
     {
         $serviceDefinition = $this->containerMeta->get($id, $contextClass);
         $this->assertSame($expectedClass, $serviceDefinition->getClass());
     }
 
-    public function serviceLocatorProvider(): iterable
+    public static function serviceLocatorProvider(): iterable
     {
         yield [
             'dummy_service_with_locator2',

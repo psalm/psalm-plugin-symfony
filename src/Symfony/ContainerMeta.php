@@ -135,6 +135,16 @@ final class ContainerMeta
         return null === $locator ? null : ($this->serviceLocators[$locator] ?? []);
     }
 
+    /**
+     * The log of the compiler that Symfony writes next to the dumped container. Null if the file is not named `*.xml`.
+     *
+     * @psalm-pure
+     */
+    public static function getCompilerLogPath(string $containerXmlPath): ?string
+    {
+        return str_ends_with($containerXmlPath, '.xml') ? substr($containerXmlPath, 0, -4).'Compiler.log' : null;
+    }
+
     private function init(array $containerXmlPaths): void
     {
         $this->container = new ContainerBuilder();
@@ -209,8 +219,8 @@ final class ContainerMeta
      */
     private function loadRemovedServiceIds(string $containerXmlPath): void
     {
-        $logPath = preg_replace('/\.xml$/', 'Compiler.log', $containerXmlPath);
-        if (null === $logPath || $logPath === $containerXmlPath || !is_file($logPath) || !is_readable($logPath)) {
+        $logPath = self::getCompilerLogPath($containerXmlPath);
+        if (null === $logPath || !is_file($logPath) || !is_readable($logPath)) {
             return;
         }
 
