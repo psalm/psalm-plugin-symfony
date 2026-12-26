@@ -16,3 +16,7 @@ jobs:
         uses: docker://oskarstark/php-cs-fixer-ga
         with:
           args: --diff --dry-run
+      - name: PHP-CS-Fixer for the Psalm fixtures
+        uses: docker://oskarstark/php-cs-fixer-ga
+        with:
+          args: --config=tests/psalm/.php-cs-fixer.dist.php --diff --dry-run

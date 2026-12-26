@@ -20,7 +20,6 @@ use Psalm\Plugin\EventHandler\AfterEveryFunctionCallAnalysisInterface;
 use Psalm\Plugin\EventHandler\Event\AfterEveryFunctionCallAnalysisEvent;
 use Psalm\Storage\FunctionStorage;
 use Psalm\SymfonyPsalmPlugin\Twig\TwigUtils;
-use RuntimeException;
 
 class TwigUtilsTest extends TestCase
 {
@@ -30,7 +29,7 @@ class TwigUtilsTest extends TestCase
         $code = '<?php'."\n".$expression;
         $statements = StatementsProvider::parseStatements($code, PHP_VERSION_ID);
 
-        $assertionHook = new class() implements AfterEveryFunctionCallAnalysisInterface {
+        $assertionHook = new class implements AfterEveryFunctionCallAnalysisInterface {
             public static function afterEveryFunctionCallAnalysis(AfterEveryFunctionCallAnalysisEvent $event): void
             {
                 Assert::assertSame('expected.twig', TwigUtils::extractTemplateNameFromExpression(
@@ -60,7 +59,7 @@ class TwigUtilsTest extends TestCase
         $code = '<?php'."\n".'dummy(123);';
         $statements = StatementsProvider::parseStatements($code, PHP_VERSION_ID);
 
-        $assertionHook = new class() implements AfterEveryFunctionCallAnalysisInterface {
+        $assertionHook = new class implements AfterEveryFunctionCallAnalysisInterface {
             public static function afterEveryFunctionCallAnalysis(AfterEveryFunctionCallAnalysisEvent $event): void
             {
                 TwigUtils::extractTemplateNameFromExpression(
@@ -72,7 +71,7 @@ class TwigUtilsTest extends TestCase
 
         $statementsAnalyzer = self::createStatementsAnalyzer($assertionHook);
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $statementsAnalyzer->analyze($statements, new Context());
     }
 
