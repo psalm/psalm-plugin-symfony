@@ -7,6 +7,7 @@ Feature: Methods added in a later Symfony version
       """
       <?php
 
+      use Symfony\Component\Filesystem\Filesystem;
       use Symfony\Component\HttpFoundation\File\UploadedFile;
       use Symfony\Component\Process\Messenger\RunProcessMessage;
       """
@@ -34,4 +35,15 @@ Feature: Methods added in a later Symfony version
     Then I see these errors
       | Type            | Message                                                                                         |
       | UndefinedMethod | Method Symfony\Component\HttpFoundation\File\UploadedFile::getClientOriginalPath does not exist |
+    And I see no other errors
+
+  Scenario: Filesystem::readFile() doesn't exist before Symfony 7.1
+    Given I have the following code
+      """
+      (new Filesystem())->readFile('/tmp/file');
+      """
+    When I run Psalm
+    Then I see these errors
+      | Type            | Message                                                                |
+      | UndefinedMethod | Method Symfony\Component\Filesystem\Filesystem::readFile does not exist |
     And I see no other errors

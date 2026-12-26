@@ -1,0 +1,16 @@
+<?php
+
+namespace Symfony\Component\ExpressionLanguage;
+
+class ExpressionLanguage
+{
+    /**
+     * @psalm-taint-sink eval $expression
+     */
+    public function compile(Expression|string $expression, array $names = []): string {}
+
+    /**
+     * @psalm-taint-sink eval $expression
+     */
+    public function evaluate(Expression|string $expression, array $values = []): mixed {}
+}

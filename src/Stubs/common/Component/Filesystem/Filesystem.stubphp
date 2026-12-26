@@ -1,0 +1,113 @@
+<?php
+
+namespace Symfony\Component\Filesystem;
+
+class Filesystem
+{
+    /**
+     * @return void
+     *
+     * @psalm-taint-sink file $originFile
+     * @psalm-taint-sink file $targetFile
+     */
+    public function copy(string $originFile, string $targetFile, bool $overwriteNewerFiles = false) {}
+
+    /**
+     * @return void
+     *
+     * @psalm-taint-sink file $dirs
+     */
+    public function mkdir(string|iterable $dirs, int $mode = 0777) {}
+
+    /**
+     * @return void
+     *
+     * @psalm-taint-sink file $files
+     */
+    public function touch(string|iterable $files, ?int $time = null, ?int $atime = null) {}
+
+    /**
+     * @return void
+     *
+     * @psalm-taint-sink file $files
+     */
+    public function remove(string|iterable $files) {}
+
+    /**
+     * @return void
+     *
+     * @psalm-taint-sink file $files
+     */
+    public function chmod(string|iterable $files, int $mode, int $umask = 0000, bool $recursive = false) {}
+
+    /**
+     * @return void
+     *
+     * @psalm-taint-sink file $files
+     */
+    public function chown(string|iterable $files, string|int $user, bool $recursive = false) {}
+
+    /**
+     * @return void
+     *
+     * @psalm-taint-sink file $files
+     */
+    public function chgrp(string|iterable $files, string|int $group, bool $recursive = false) {}
+
+    /**
+     * @return void
+     *
+     * @psalm-taint-sink file $origin
+     * @psalm-taint-sink file $target
+     */
+    public function rename(string $origin, string $target, bool $overwrite = false) {}
+
+    /**
+     * @return void
+     *
+     * @psalm-taint-sink file $originDir
+     * @psalm-taint-sink file $targetDir
+     */
+    public function symlink(string $originDir, string $targetDir, bool $copyOnWindows = false) {}
+
+    /**
+     * @param string|string[] $targetFiles
+     *
+     * @return void
+     *
+     * @psalm-taint-sink file $originFile
+     * @psalm-taint-sink file $targetFiles
+     */
+    public function hardlink(string $originFile, string|iterable $targetFiles) {}
+
+    /**
+     * @return void
+     *
+     * @psalm-taint-sink file $originDir
+     * @psalm-taint-sink file $targetDir
+     */
+    public function mirror(string $originDir, string $targetDir, ?\Traversable $iterator = null, array $options = []) {}
+
+    /**
+     * @psalm-taint-sink file $dir
+     */
+    public function tempnam(string $dir, string $prefix, string $suffix = ''): string {}
+
+    /**
+     * @param string|resource $content
+     *
+     * @return void
+     *
+     * @psalm-taint-sink file $filename
+     */
+    public function dumpFile(string $filename, $content) {}
+
+    /**
+     * @param string|resource $content
+     *
+     * @return void
+     *
+     * @psalm-taint-sink file $filename
+     */
+    public function appendToFile(string $filename, $content, bool $lock = false) {}
+}
