@@ -1,5 +1,6 @@
 {
-  "shards": 4,
+  "shards": 3,
+  "processes": 4,
   "always": [
     { "php-version": "8.2", "symfony-version": "6" },
     { "php-version": "8.5", "symfony-version": "6" },

@@ -17,23 +17,19 @@ final class RouterHandler implements AfterCodebasePopulatedInterface
 {
     private const ROUTES_CACHE_FILE = 'url_generating_routes.php';
 
-    /**
-     * The cache directory of the dumped container, which the router shares.
-     */
-    private static ?string $cacheDir = null;
-
     private static ?ContainerMeta $containerMeta = null;
 
     public static function init(ContainerMeta $containerMeta): void
     {
-        self::$cacheDir = dirname($containerMeta->getContainerXmlPath());
         self::$containerMeta = $containerMeta;
     }
 
     #[\Override]
     public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
     {
-        $routesCacheFile = (self::$cacheDir ?? rtrim($event->getCodebase()->config->base_dir, DIRECTORY_SEPARATOR).'/var/cache/dev').'/'.self::ROUTES_CACHE_FILE;
+        $routesCacheFile = null === self::$containerMeta
+            ? rtrim($event->getCodebase()->config->base_dir, DIRECTORY_SEPARATOR).'/'.self::getRoutesCacheFile(null)
+            : self::getRoutesCacheFile(self::$containerMeta->getContainerXmlPath());
         if (!is_file($routesCacheFile) || !is_readable($routesCacheFile)) {
             return;
         }
@@ -56,6 +52,16 @@ final class RouterHandler implements AfterCodebasePopulatedInterface
                 FrameworkCalls::callMethod($event->getCodebase(), $controller[0], $controller[1], FrameworkCalls::KERNEL);
             }
         }
+    }
+
+    /**
+     * The routes are dumped next to the container. Without one, the path is relative to the project.
+     *
+     * @psalm-pure
+     */
+    public static function getRoutesCacheFile(?string $containerXmlPath): string
+    {
+        return (null === $containerXmlPath ? 'var/cache/dev' : dirname($containerXmlPath)).'/'.self::ROUTES_CACHE_FILE;
     }
 
     /**

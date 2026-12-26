@@ -1,0 +1,14 @@
+<?php
+
+namespace Symfony\Component\Mailer\Transport;
+
+use Psr\EventDispatcher\EventDispatcherInterface;
+use Psr\Log\LoggerInterface;
+
+class SendmailTransport extends AbstractTransport
+{
+    /**
+     * @psalm-taint-sink shell $command
+     */
+    public function __construct(?string $command = null, ?EventDispatcherInterface $dispatcher = null, ?LoggerInterface $logger = null) {}
+}
