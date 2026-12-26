@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<!-- For what Twig extensions add to templates: they need a container.xml that names the extensions, an autoloader that finds their classes, and a plugin that handles taints -->
+<psalm
+    errorLevel="2"
+    findUnusedCode="false"
+    ensureOverrideAttribute="false"
+    loadLibraryPlugins="false"
+    autoloader="autoload.php"
+    allFunctionsGlobal="true"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="support"/>
+        <directory name="../twig-support"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+            <directory name="library"/>
+        </ignoreFiles>
+    </projectFiles>
+    <fileExtensions>
+        <extension name=".php"/>
+        <extension name=".twig" checker="../../../src/Twig/TemplateFileAnalyzer.php" scanner="../../../src/Twig/TemplateFileScanner.php"/>
+    </fileExtensions>
+    <plugins>
+        <plugin filename="../twig-support/InlineTemplates.php"/>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
+            <containerXml>container.xml</containerXml>
+        </pluginClass>
+        <plugin filename="TaintHandler.php"/>
+    </plugins>
+</psalm>

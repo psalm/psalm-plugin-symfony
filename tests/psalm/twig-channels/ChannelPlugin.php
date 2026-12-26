@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Psalm\SymfonyPsalmPlugin\Tests\Fixture\Twig;
+namespace Psalm\SymfonyPsalmPlugin\Tests\Psalm\TwigChannels;
 
 use PhpParser\Node\Scalar\String_;
 use Psalm\CodeLocation;

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<container xmlns="http://symfony.com/schema/dic/services" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://symfony.com/schema/dic/services https://symfony.com/schema/dic/services/services-1.0.xsd">
+  <services>
+    <!-- ContainerDeadCode -->
+    <service id="ContainerDeadCode\Setters" class="ContainerDeadCode\Setters">
+      <call method="setLogger"/>
+      <configurator service="ContainerDeadCode\Configurator" method="configure"/>
+    </service>
+    <service id="ContainerDeadCode\Configurator" class="ContainerDeadCode\Configurator"/>
+    <service id="app.created_by_class" class="ContainerDeadCode\Product">
+      <factory class="ContainerDeadCode\ProductFactory" method="create"/>
+    </service>
+    <service id="app.created_by_service" class="ContainerDeadCode\Product">
+      <factory service="ContainerDeadCode\ProductFactory" method="build"/>
+    </service>
+    <service id="ContainerDeadCode\ProductFactory" class="ContainerDeadCode\ProductFactory"/>
+    <service id="ContainerDeadCode\Resettable" class="ContainerDeadCode\Resettable">
+      <tag name="kernel.reset" method="reset"/>
+    </service>
+    <service id="ContainerDeadCode\BehindAlias" class="ContainerDeadCode\BehindAlias"/>
+    <service id="ContainerDeadCode\Contract" alias="ContainerDeadCode\BehindAlias"/>
+    <service id="kernel" class="ContainerDeadCode\Kernel" synthetic="true" public="true"/>
+    <service id="ContainerDeadCode\Template" class="ContainerDeadCode\Template" abstract="true"/>
+    <!-- containerCompiler.log says that this one was removed -->
+    <service id="ContainerDeadCode\Removed" class="ContainerDeadCode\Removed"/>
+
+    <!-- EventListener -->
+    <service id="EventListener\WithMethod" class="EventListener\WithMethod">
+      <tag name="kernel.event_listener" method="onResponse"/>
+    </service>
+    <service id="EventListener\WithEvent" class="EventListener\WithEvent">
+      <tag name="kernel.event_listener" event="kernel.finish_request"/>
+      <tag name="kernel.event_listener" event="security.authentication.success"/>
+    </service>
+    <service id="EventListener\InvokableWithEvent" class="EventListener\InvokableWithEvent">
+      <tag name="kernel.event_listener" event="kernel.request"/>
+    </service>
+    <service id="EventListener\Invokable" class="EventListener\Invokable">
+      <tag name="kernel.event_listener"/>
+    </service>
+    <service id="app.subscriber" class="EventListener\Subscriber">
+      <tag name="kernel.event_subscriber"/>
+    </service>
+    <service id="event_dispatcher" class="Symfony\Component\EventDispatcher\EventDispatcher" public="true">
+      <call method="addListener">
+        <argument>kernel.request</argument>
+        <argument type="collection">
+          <argument type="service_closure" id="app.subscriber"/>
+          <argument>onRequest</argument>
+        </argument>
+        <argument>0</argument>
+      </call>
+    </service>
+    <service id="security.event_dispatcher.main" class="Symfony\Component\EventDispatcher\EventDispatcher">
+      <call method="addListener">
+        <argument>Symfony\Component\Security\Http\Event\LoginSuccessEvent</argument>
+        <argument type="collection">
+          <argument type="service_closure" id="app.subscriber"/>
+          <argument>onLogin</argument>
+        </argument>
+        <argument>0</argument>
+      </call>
+    </service>
+
+    <!-- DoctrineListener -->
+    <service id="app.product_listener" class="DoctrineListener\EntityListenerWithMethod">
+      <tag name="doctrine.orm.entity_listener" entity="App\Entity\Product" event="prePersist" method="onPrePersist"/>
+    </service>
+    <service id="DoctrineListener\EntityListenerWithEvent" class="DoctrineListener\EntityListenerWithEvent">
+      <tag name="doctrine.orm.entity_listener" entity="App\Entity\Product" event="prePersist"/>
+    </service>
+    <service id="DoctrineListener\MappedEntityListener" class="DoctrineListener\MappedEntityListener">
+      <tag name="doctrine.orm.entity_listener"/>
+    </service>
+    <service id="DoctrineListener\EventListener" class="DoctrineListener\EventListener">
+      <tag name="doctrine.event_listener" event="onFlush"/>
+    </service>
+
+    <!-- MessageHandler -->
+    <service id="MessageHandler\WithMethod" class="MessageHandler\WithMethod">
+      <tag name="messenger.message_handler" method="handle"/>
+    </service>
+    <service id="app.invokable_handler" class="MessageHandler\Invokable">
+      <tag name="messenger.message_handler" method=""/>
+    </service>
+
+    <!-- Routes -->
+    <service id="app.service_controller" class="Routes\ServiceController" public="true"/>
+  </services>
+</container>

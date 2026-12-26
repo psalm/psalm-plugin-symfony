@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!-- For the twigRootPath option: it is one for all templates of a suite -->
+<psalm
+    errorLevel="2"
+    findUnusedCode="false"
+    ensureOverrideAttribute="false"
+    loadLibraryPlugins="false"
+    allFunctionsGlobal="true"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="layouts"/>
+        <directory name="../twig-support"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <fileExtensions>
+        <extension name=".php"/>
+        <extension name=".twig" checker="../../../src/Twig/TemplateFileAnalyzer.php" scanner="../../../src/Twig/TemplateFileScanner.php"/>
+    </fileExtensions>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
+            <twigRootPath>layouts</twigRootPath>
+        </pluginClass>
+    </plugins>
+</psalm>

@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!-- The syntax of PHP 8.5: Psalm analyses the other suites for the lowest version that composer.json allows, where it is an error -->
+<psalm
+    errorLevel="1"
+    findUnusedCode="false"
+    loadLibraryPlugins="false"
+    phpVersion="8.5"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/>
+    </plugins>
+</psalm>

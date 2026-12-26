@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- The code that the container calls, by its XML file and by the files Symfony writes next to it (the log of the compiler and
+     the cache of the routes): only findUnusedCode shows whether it counts as used -->
+<psalm
+    errorLevel="1"
+    findUnusedCode="true"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
+            <containerXml>container.xml</containerXml>
+        </pluginClass>
+    </plugins>
+</psalm>

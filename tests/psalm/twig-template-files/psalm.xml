@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!-- What the plugin does when Psalm scans a .twig file, which no fixture with its template inside does: it makes Psalm
+     load the classes of the PHP callables that templates can call -->
+<psalm
+    errorLevel="2"
+    findUnusedCode="false"
+    ensureOverrideAttribute="false"
+    loadLibraryPlugins="false"
+    autoloader="autoload.php"
+    allFunctionsGlobal="true"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="templates"/>
+        <directory name="../twig-support"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+            <directory name="library"/>
+        </ignoreFiles>
+    </projectFiles>
+    <fileExtensions>
+        <extension name=".php"/>
+        <extension name=".twig" checker="../../../src/Twig/TemplateFileAnalyzer.php" scanner="../../../src/Twig/TemplateFileScanner.php"/>
+    </fileExtensions>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
+            <containerXml>container.xml</containerXml>
+        </pluginClass>
+    </plugins>
+</psalm>

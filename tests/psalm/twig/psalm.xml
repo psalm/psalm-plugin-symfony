@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!-- What a template does with its variables, with no more than Twig itself -->
+<psalm
+    errorLevel="2"
+    findUnusedCode="false"
+    ensureOverrideAttribute="false"
+    loadLibraryPlugins="false"
+    allFunctionsGlobal="true"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="templates"/>
+        <directory name="views"/>
+        <directory name="../twig-support"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <fileExtensions>
+        <extension name=".php"/>
+        <extension name=".twig" checker="../../../src/Twig/TemplateFileAnalyzer.php" scanner="../../../src/Twig/TemplateFileScanner.php"/>
+    </fileExtensions>
+    <plugins>
+        <plugin filename="../twig-support/InlineTemplates.php"/>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/>
+    </plugins>
+    <issueHandlers>
+        <PluginIssue name="UnanalyzedTwigTemplate">
+            <errorLevel type="info"><file name="fixtures/Rendering/UnparsableTemplateCanBeSuppressed.php"/></errorLevel>
+        </PluginIssue>
+    </issueHandlers>
+</psalm>

@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!-- Which attribute of which object a template reads. Error level 8 leaves only the taints, so the fixtures need no more
+     code than their templates read -->
+<psalm
+    errorLevel="8"
+    findUnusedCode="false"
+    ensureOverrideAttribute="false"
+    loadLibraryPlugins="false"
+    allFunctionsGlobal="true"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="../twig-support"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <fileExtensions>
+        <extension name=".php"/>
+        <extension name=".twig" checker="../../../src/Twig/TemplateFileAnalyzer.php" scanner="../../../src/Twig/TemplateFileScanner.php"/>
+    </fileExtensions>
+    <plugins>
+        <plugin filename="../twig-support/InlineTemplates.php"/>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/>
+        <plugin filename="AccessorProvider.php"/>
+    </plugins>
+</psalm>
