@@ -5,6 +5,8 @@
     <parameter key="debug_enabled">true</parameter>
     <parameter key="debug_disabled">false</parameter>
     <parameter key="version" type="string">1</parameter>
+    <parameter key="app.supported_locales">en|be</parameter>
+    <parameter key="app.any_value">.+</parameter>
     <parameter key="integer_one">1</parameter>
     <parameter key="pi">3.14</parameter>
     <parameter key="collection1" type="collection">

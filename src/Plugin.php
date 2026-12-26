@@ -180,6 +180,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileReadsInterfac
         }
         $registration->registerHooksFromClass(LiveComponentHandler::class);
         $registration->registerHooksFromClass(ControllerArgumentHandler::class);
+        ControllerArgumentHandler::init(null);
         $registration->registerHooksFromClass(AiTemplateVariablesHandler::class);
 
         if (class_exists(\Doctrine\ORM\QueryBuilder::class)) {
@@ -205,6 +206,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileReadsInterfac
             RouterHandler::init($containerMeta);
             ServiceLocatorHandler::init($containerMeta);
             AutowireCallableHandler::init($containerMeta);
+            ControllerArgumentHandler::init($containerMeta);
 
             try {
                 /** @psalm-var list<array{class-string, ?class-string}> $extensionClasses */

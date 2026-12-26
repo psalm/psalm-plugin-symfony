@@ -306,9 +306,11 @@ final class PostController
 }
 ```
 
-An object made from the query string or the body takes the input through its constructor, its setters, its adders and its public properties, except those with `#[Ignore]`, and so do the objects of the project it holds. Its validation constraints are not taken into account.
+An object made from the query string or the body takes the input through its constructor, its setters, its adders and its public properties, except those with `#[Ignore]`, and so do the objects of the project it holds. Its validation constraints and serialization groups are not taken into account, nor is `#[Ignore]` if the class is immutable.
 
-The parameters of routes configured in YAML, XML or PHP files are not sources, nor are those of the host of a route.
+A container parameter in a requirement (`'%app.supported_locales%'`) is read from the [`containerXml`](#configuration). Without it, the requirement is taken to let no taint through.
+
+The parameters of routes configured in YAML, XML or PHP files are not sources, nor are those of the host of a route and the `AcceptHeader` objects of `#[MapRequestHeader]`.
 
 [See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/ControllerArgumentTainting.feature)
 

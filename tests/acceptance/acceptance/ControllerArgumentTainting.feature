@@ -2,7 +2,7 @@
 Feature: Controller arguments tainted by the request
 
   Background:
-    Given I have issue handlers "UnusedVariable,UnusedClass,PossiblyUnusedMethod,PossiblyUnusedProperty,PossiblyUnusedParam,MissingConstructor" suppressed
+    Given I have issue handlers "UnusedVariable,UnusedClass,PossiblyUnusedMethod,PossiblyUnusedProperty,PossiblyUnusedParam,MissingConstructor,PropertyNotSetInConstructor" suppressed
     And I have Symfony plugin enabled
     And I have the following code preamble
       """
@@ -39,7 +39,6 @@ Feature: Controller arguments tainted by the request
       | '/posts/{slug}'                                                           |
       | path: '/posts/{!slug}'                                                    |
       | '/posts/{slug?none}'                                                      |
-      | '/posts/{slug:post}'                                                      |
       | ['en' => '/posts/{slug}', 'be' => '/dopisy/{slug}']                       |
       | '/posts/{slug}', requirements: ['slug' => '.+']                           |
       | '/posts/{slug<[a-z]+>}', requirements: ['slug' => Requirement::CATCH_ALL] |
@@ -603,5 +602,120 @@ Feature: Controller arguments tainted by the request
     When I run Psalm with taint analysis
     Then I see these errors
       | Type        | Message               |
+      | TaintedHtml | Detected tainted HTML |
+    And I see no other errors
+
+  Scenario Outline: A container parameter is the requirement of a route parameter, without a container
+    Given I have the following code
+      """
+      final class PostController
+      {
+        #[Route(<route>)]
+        public function show(string $_locale): Response
+        {
+          return new Response($_locale);
+        }
+      }
+      """
+    When I run Psalm with taint analysis
+    Then I see no errors
+    Examples:
+      | route                                                                |
+      | '/{_locale<%app.supported_locales%>}'                                |
+      | '/{_locale}', requirements: ['_locale' => '%app.supported_locales%'] |
+
+  Scenario: The argument of a private method is not given by the request
+    Given I have the following code
+      """
+      final class PostController
+      {
+        private function show(#[MapQueryParameter] string $q): Response
+        {
+          return new Response($q);
+        }
+
+        public function index(): Response
+        {
+          return $this->show('safe');
+        }
+      }
+      """
+    When I run Psalm with taint analysis
+    Then I see no errors
+
+  Scenario: A required query parameter never takes the path parameter of its name
+    Given I have the following code
+      """
+      final class PostController
+      {
+        #[Route('/{q}')]
+        public function show(#[MapQueryParameter(options: ['regexp' => '/^[a-z]+$/D'])] string $q): Response
+        {
+          return new Response($q);
+        }
+      }
+      """
+    When I run Psalm with taint analysis
+    Then I see no errors
+
+  Scenario: A method with two required parameters is not the setter of a mapped object
+    Given I have the following code
+      """
+      final class Comment
+      {
+        public string $text = '';
+
+        public function setText(string $text, string $language): void
+        {
+          $this->text = htmlspecialchars($language.$text, ENT_QUOTES);
+        }
+      }
+
+      final class PostController
+      {
+        public function show(#[MapRequestPayload] Comment $comment): Response
+        {
+          return new Response($comment->text);
+        }
+      }
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type        | Message               |
+      | TaintedHtml | Detected tainted HTML |
+    And I see no other errors
+
+  Scenario: The attributes extend those of Symfony
+    Given I have the following code
+      """
+      #[Attribute(Attribute::TARGET_METHOD)]
+      final class PostRoute extends Route {}
+
+      #[Attribute(Attribute::TARGET_PARAMETER)]
+      final class Payload extends MapRequestPayload {}
+
+      final class Comment
+      {
+        public string $text = '';
+      }
+
+      final class PostController
+      {
+        #[PostRoute('/posts/{slug}')]
+        public function show(string $slug): Response
+        {
+          return new Response($slug);
+        }
+
+        public function create(#[Payload] Comment $comment): Response
+        {
+          return new Response($comment->text);
+        }
+      }
+      """
+    When I run Psalm with taint analysis
+    Then I see these errors
+      | Type        | Message               |
+      | TaintedHtml | Detected tainted HTML |
       | TaintedHtml | Detected tainted HTML |
     And I see no other errors

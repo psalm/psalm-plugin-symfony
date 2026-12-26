@@ -14,6 +14,7 @@ use Psalm\StatementsSource;
 use Psalm\Storage\AttributeStorage;
 use Psalm\Storage\ClassLikeStorage;
 use Psalm\Storage\MethodStorage;
+use Psalm\SymfonyPsalmPlugin\Symfony\ContainerMeta;
 use Psalm\SymfonyPsalmPlugin\Symfony\FrameworkCalls;
 use Psalm\Type\Atomic\TKeyedArray;
 use Psalm\Type\Atomic\TMixed;
@@ -21,6 +22,7 @@ use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\Atomic\TNull;
 use Psalm\Type\Atomic\TString;
 use Psalm\Type\Union;
+use Symfony\Component\DependencyInjection\Exception\ParameterNotFoundException;
 
 /**
  * Taints the arguments Symfony gives a controller from the request: the parameters of the path of its `#[Route]`, and
@@ -49,11 +51,12 @@ final class ControllerArgumentHandler implements AfterClassLikeAnalysisInterface
     private const PAYLOAD_TYPE_ARGUMENT = 5;
 
     /**
-     * A parameter of a route path, e.g. `{!slug:post.slug<[a-z-]+>?default}`.
+     * A parameter of a route path, e.g. `{!slug:post.slug<[a-z-]+>?default}`: the
+     * argument `$post` gets it, and the requirement is that of `slug`.
      *
      * @see \Symfony\Component\Routing\Route::extractInlineDefaultsAndRequirements()
      */
-    private const PATH_PARAMETER = '/\{!?([\w\x80-\xFF]++)(?::[\w\x80-\xFF]++(?:\.[\w\x80-\xFF]++)?)?(?:<(.*?)>)?(?:\?[^}]*+)?\}/';
+    private const PATH_PARAMETER = '/\{!?([\w\x80-\xFF]++)(?::([\w\x80-\xFF]++)(?:\.[\w\x80-\xFF]++)?)?(?:<(.*?)>)?(?:\?[^}]*+)?\}/';
 
     /**
      * What a path parameter without a requirement matches, at most.
@@ -61,6 +64,13 @@ final class ControllerArgumentHandler implements AfterClassLikeAnalysisInterface
      * @see \Symfony\Component\Routing\RouteCompiler::compilePattern()
      */
     private const DEFAULT_REQUIREMENT = '[^/]+';
+
+    private static ?ContainerMeta $containerMeta = null;
+
+    public static function init(?ContainerMeta $containerMeta): void
+    {
+        self::$containerMeta = $containerMeta;
+    }
 
     #[\Override]
     public static function afterStatementAnalysis(AfterClassLikeAnalysisEvent $event): ?bool
@@ -72,18 +82,22 @@ final class ControllerArgumentHandler implements AfterClassLikeAnalysisInterface
         }
 
         $storage = $event->getClasslikeStorage();
-        $classRoutes = self::getRoutes($storage->attributes);
+        $classRoutes = self::getRoutes($codebase, $storage->attributes);
         $hasMethodRoute = false;
         $methods = [];
         // the routes of the class are also those of the methods it inherits
         foreach ($storage->declaring_method_ids as $methodName => $declaringMethodId) {
             $methods[$methodName] = $codebase->methods->getStorage($declaringMethodId);
-            $hasMethodRoute = $hasMethodRoute || [] !== self::getRoutes($methods[$methodName]->attributes);
+            $hasMethodRoute = $hasMethodRoute || [] !== self::getRoutes($codebase, $methods[$methodName]->attributes);
         }
 
         foreach ($methods as $methodName => $method) {
+            if (ClassLikeAnalyzer::VISIBILITY_PUBLIC !== $method->visibility) {
+                continue;
+            }
+
             $routes = [];
-            foreach (self::getRoutes($method->attributes) as $route) {
+            foreach (self::getRoutes($codebase, $method->attributes) as $route) {
                 // the first route of the class is the prefix of those of its methods
                 $routes[] = [...array_slice($classRoutes, 0, 1), $route];
             }
@@ -98,7 +112,7 @@ final class ControllerArgumentHandler implements AfterClassLikeAnalysisInterface
     }
 
     /**
-     * @param array<string, int> $pathParameters the taints the requirements of each path parameter remove
+     * @param array<string, int> $pathParameters the taints the requirements remove of the path parameter each argument gets
      */
     private static function taintArguments(Codebase $codebase, StatementsSource $statementsSource, string $methodId, MethodStorage $method, array $pathParameters): void
     {
@@ -108,14 +122,20 @@ final class ControllerArgumentHandler implements AfterClassLikeAnalysisInterface
             foreach ($param->attributes as $attribute) {
                 if (self::MAP_QUERY_PARAMETER === $attribute->fq_class_name) {
                     // without the query parameter, an optional argument takes the path parameter of its name
-                    $removedTaints = ($removedTaints ?? -1) & self::getTaintsRemovedByRegexp($codebase, $attribute, $param->type);
+                    $isOptional = $param->is_optional || $param->is_nullable || true === $param->type?->isNullable();
+                    $removedTaints = ($isOptional ? $removedTaints ?? -1 : -1) & self::getTaintsRemovedByRegexp($codebase, $attribute, $param->type);
                 } elseif (self::MAP_REQUEST_HEADER === $attribute->fq_class_name) {
                     $removedTaints = 0;
-                } elseif (in_array($attribute->fq_class_name, FrameworkCallsHandler::PAYLOAD_ATTRIBUTES, true)) {
+                } elseif (self::isOfClass($codebase, $attribute, FrameworkCallsHandler::PAYLOAD_ATTRIBUTES)) {
                     $payloadClasses = null === $param->type ? [] : FrameworkCalls::getObjectClasses($param->type);
                     $itemType = self::getArgument($codebase, $attribute, 'type', self::PAYLOAD_TYPE_ARGUMENT);
-                    if (FrameworkCallsHandler::MAP_REQUEST_PAYLOAD === $attribute->fq_class_name && true === $itemType?->isSingleStringLiteral()) {
-                        $payloadClasses[] = $itemType->getSingleStringLiteral()->value;
+                    if (self::isOfClass($codebase, $attribute, [FrameworkCallsHandler::MAP_REQUEST_PAYLOAD]) && true === $itemType?->isSingleStringLiteral()) {
+                        $itemClass = preg_replace('/(\[\])+$/', '', $itemType->getSingleStringLiteral()->value);
+                        if ('string' === $itemClass) {
+                            $removedTaints = 0;
+                        } else {
+                            $payloadClasses[] = (string) $itemClass;
+                        }
                     }
                 }
             }
@@ -193,6 +213,9 @@ final class ControllerArgumentHandler implements AfterClassLikeAnalysisInterface
 
             $method = $codebase->methods->getStorage($declaringMethodId);
             $param = $method->params[0] ?? null;
+            if (false === ($method->params[1]->is_optional ?? true)) {
+                continue;
+            }
             if (null === $param || isset($skipped[$attribute]) || ClassLikeAnalyzer::VISIBILITY_PUBLIC !== $method->visibility || $method->is_static) {
                 continue;
             }
@@ -316,21 +339,38 @@ final class ControllerArgumentHandler implements AfterClassLikeAnalysisInterface
     }
 
     /**
+     * Whether $attribute is one of $classes, or extends it, as Symfony also reads those.
+     *
+     * @param list<string> $classes
+     */
+    private static function isOfClass(Codebase $codebase, AttributeStorage $attribute, array $classes): bool
+    {
+        $name = $attribute->fq_class_name;
+        if (in_array($name, $classes, true)) {
+            return true;
+        }
+
+        $parents = $codebase->classlike_storage_provider->has($name) ? $codebase->classlike_storage_provider->get($name)->parent_classes : [];
+
+        return [] !== array_intersect($classes, $parents);
+    }
+
+    /**
      * @param array<array-key, AttributeStorage> $attributes
      *
      * @return list<AttributeStorage>
      */
-    private static function getRoutes(array $attributes): array
+    private static function getRoutes(Codebase $codebase, array $attributes): array
     {
         return array_values(array_filter(
             $attributes,
-            static fn (AttributeStorage $attribute): bool => in_array($attribute->fq_class_name, FrameworkCallsHandler::ROUTE_ATTRIBUTES, true),
+            static fn (AttributeStorage $attribute): bool => self::isOfClass($codebase, $attribute, FrameworkCallsHandler::ROUTE_ATTRIBUTES),
         ));
     }
 
     /**
-     * The parameters of the paths of $routes, with the taints that the requirements of all the routes having the
-     * parameter remove.
+     * The names of the arguments that get a parameter of the paths of $routes, with the taints that the requirements of
+     * all these parameters remove.
      *
      * @param list<list<AttributeStorage>> $routes the attributes each route is made of, the prefix first
      *
@@ -351,9 +391,10 @@ final class ControllerArgumentHandler implements AfterClassLikeAnalysisInterface
                     preg_match_all(self::PATH_PARAMETER, (string) $path, $matches, \PREG_SET_ORDER | \PREG_UNMATCHED_AS_NULL);
                     foreach ($matches as $match) {
                         $name = (string) $match[1];
-                        $requirement = array_key_exists($name, $requirements) ? $requirements[$name] : ($match[2] ?? self::DEFAULT_REQUIREMENT);
+                        $requirement = array_key_exists($name, $requirements) ? $requirements[$name] : ($match[3] ?? self::DEFAULT_REQUIREMENT);
                         $removedTaints = null === $requirement ? 0 : self::getTaintsRemovedByRequirement($codebase, $requirement);
-                        $parameters[$name] = ($parameters[$name] ?? -1) & $removedTaints;
+                        $argument = $match[2] ?? $name;
+                        $parameters[$argument] = ($parameters[$argument] ?? -1) & $removedTaints;
                     }
                 }
             }
@@ -364,10 +405,48 @@ final class ControllerArgumentHandler implements AfterClassLikeAnalysisInterface
 
     private static function getTaintsRemovedByRequirement(Codebase $codebase, string $requirement): int
     {
+        $requirement = self::resolveContainerParameters($requirement);
+        if (null === $requirement) {
+            // such a parameter is there to restrict the values, mostly to the locales of the project
+            return -1;
+        }
+
         // Symfony anchors the requirement itself
         $requirement = (string) preg_replace('/^(?:\^|\\\\A)|(?:\$|\\\\z)$/D', '', $requirement);
 
         return $codebase->getTaintsRemovedByPattern('{^(?:'.$requirement.')$}sD');
+    }
+
+    /**
+     * @return ?string null if a container parameter is not known
+     *
+     * @see \Symfony\Bundle\FrameworkBundle\Routing\Router::resolve()
+     */
+    private static function resolveContainerParameters(string $requirement): ?string
+    {
+        $resolved = '';
+        foreach (preg_split('/(%%|%[^%\s]++%)/', $requirement, -1, \PREG_SPLIT_DELIM_CAPTURE) ?: [] as $i => $part) {
+            if (0 === $i % 2) {
+                $resolved .= $part;
+                continue;
+            }
+            if ('%%' === $part) {
+                $resolved .= '%';
+                continue;
+            }
+
+            try {
+                $value = self::$containerMeta?->getParameter(substr($part, 1, -1));
+            } catch (ParameterNotFoundException) {
+                return null;
+            }
+            if ((!is_string($value) && !is_int($value)) || str_contains((string) $value, '%env(')) {
+                return null;
+            }
+            $resolved .= (string) $value;
+        }
+
+        return $resolved;
     }
 
     /**
