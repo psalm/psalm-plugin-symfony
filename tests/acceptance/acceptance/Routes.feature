@@ -121,3 +121,16 @@ Feature: Router
       | Type                 | Message                                                                 |
       | PossiblyUnusedMethod | Cannot find any calls to method App\Controller\MethodRoutes::unused     |
     And I see no other errors
+
+  Scenario: Route names are not checked without the routes cache
+    Given I have Symfony plugin enabled
+    And I have the following code
+      """
+      <?php
+      function urlOfRoute(\Symfony\Component\Routing\Generator\UrlGeneratorInterface $urlGenerator): string
+      {
+        return $urlGenerator->generate('unknown');
+      }
+      """
+    When I run Psalm
+    Then I see no errors
