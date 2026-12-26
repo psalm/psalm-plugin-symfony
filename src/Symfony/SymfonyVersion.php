@@ -7,8 +7,7 @@ namespace Psalm\SymfonyPsalmPlugin\Symfony;
 use Composer\InstalledVersions;
 
 /**
- * The major version of an installed Symfony package, which selects the stubs of its classes that changed between
- * versions.
+ * The version of an installed Symfony package, which selects the stubs of its classes that changed between versions.
  */
 final class SymfonyVersion
 {
@@ -22,17 +21,39 @@ final class SymfonyVersion
      */
     public static function detectMajorVersion(string $package): ?string
     {
+        return self::getMajorVersion(self::detectVersion($package));
+    }
+
+    /**
+     * Whether a package has at least the given version, as `7.3`.
+     *
+     * A configured major version stands for its last minor version. So does an unknown version, as that of the branch
+     * `dev-main`, for the last version: a stub too many hides a missing method, but one too few hides a vulnerability.
+     */
+    public static function isAtLeast(string $minimumVersion, string $package, ?string $configuredMajorVersion = null): bool
+    {
+        $version = null !== $configuredMajorVersion ? $configuredMajorVersion.'.9999999' : self::detectVersion($package);
+
+        return null === $version || version_compare($version, $minimumVersion, '>=');
+    }
+
+    /**
+     * The normalized version of an installed package, or of the monorepo when it replaces the package. Null when the
+     * package isn't installed or its version is a branch without a number.
+     */
+    private static function detectVersion(string $package): ?string
+    {
         if (!InstalledVersions::isInstalled($package)) {
             return null;
         }
 
-        $majorVersion = self::getMajorVersion(InstalledVersions::getVersion($package));
-        if (null !== $majorVersion || !InstalledVersions::isInstalled('symfony/symfony')) {
-            return $majorVersion;
+        $version = InstalledVersions::getVersion($package);
+        if (null === self::getMajorVersion($version) && InstalledVersions::isInstalled('symfony/symfony')) {
+            // A package the monorepo replaces is installed without a version of its own.
+            $version = InstalledVersions::getVersion('symfony/symfony');
         }
 
-        // A package the monorepo replaces is installed without a version of its own.
-        return self::getMajorVersion(InstalledVersions::getVersion('symfony/symfony'));
+        return null === self::getMajorVersion($version) ? null : $version;
     }
 
     /**

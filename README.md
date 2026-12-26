@@ -136,6 +136,9 @@ configuration option:
 </pluginClass>
 ```
 
+For methods a minor version added, such as `RunProcessMessage::fromShellCommandline()` in Symfony 7.3, the plugin assumes
+the last minor version of the configured major version.
+
 ### Twig tainting (experimental)
 
 When it comes to taint analysis for Twig templates, there are currently two approaches:
