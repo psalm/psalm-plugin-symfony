@@ -36,6 +36,7 @@ The plugin determines the real return type by checking the given argument and ma
 - Detects the return type of `Symfony\Component\HttpFoundation\HeaderBag::get()` by checking the default value (third argument for < Symfony 4.4).
 - Detects the return types of `Symfony\Component\Messenger\Envelope::last` and `Symfony\Component\Messenger\Envelope::all`, based on the provided argument.
 - Taint analysis for Symfony.
+- Taints the [controller arguments](#controller-arguments-tainting) Symfony takes from the request.
 - Taints what the browser sends to [Symfony UX live components](#symfony-ux-live-components-tainting).
 - Taints the [Symfony AI message templates](#symfony-ai-template-variables) with the variables rendered into them.
 - Detects services and parameters [naming conventions](https://symfony.com/doc/current/contributing/code/standards.html#naming-conventions) violations.
@@ -287,6 +288,31 @@ To allow the analysis through the cached template files, you have to add the `tw
 ```
 
 [See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/blob/master/tests/acceptance/acceptance/TwigTaintingWithCachedTemplates.feature)
+
+### Controller arguments tainting
+
+The arguments Symfony gives a controller from the request are taint sources: the parameters of the path of its `#[Route]` attributes, and the arguments with `#[MapQueryParameter]`, `#[MapRequestHeader]`, `#[MapQueryString]` or `#[MapRequestPayload]`:
+
+```php
+final class PostController
+{
+    #[Route('/posts/{slug}/{title}', requirements: ['slug' => '[a-z0-9-]+'])]
+    public function show(string $slug, string $title, #[MapQueryString] Filter $filter): Response
+    {
+        return new Response($slug     // no issue: the requirement lets no HTML through
+            .$title                   // TaintedHtml
+            .$filter->author);        // TaintedHtml
+    }
+}
+```
+
+An object made from the query string or the body takes the input through its constructor, its setters, its adders and its public properties, except those with `#[Ignore]`, and so do the objects of the project it holds. Its validation constraints and serialization groups are not taken into account, nor is `#[Ignore]` if the class is immutable.
+
+A container parameter in a requirement (`'%app.supported_locales%'`) is read from the [`containerXml`](#configuration). Without it, the requirement is taken to let no taint through.
+
+The parameters of routes configured in YAML, XML or PHP files are not sources, nor are those of the host of a route and the `AcceptHeader` objects of `#[MapRequestHeader]`.
+
+[See the currently supported cases.](https://github.com/psalm/psalm-plugin-symfony/blob/5.x/tests/acceptance/acceptance/ControllerArgumentTainting.feature)
 
 ### Symfony UX live components tainting
 
