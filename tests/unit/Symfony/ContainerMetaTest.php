@@ -25,7 +25,7 @@ class ContainerMetaTest extends TestCase
 
     public function setUp(): void
     {
-        $this->containerMeta = new ContainerMeta([__DIR__.'/../../acceptance/container.xml']);
+        $this->containerMeta = new ContainerMeta([__DIR__.'/../../fixture/container.xml']);
     }
 
     public function tearDown(): void
@@ -132,7 +132,7 @@ class ContainerMetaTest extends TestCase
     #[TestDox('one valid, one invalid file should not raise an issue')]
     public function testBothValidAndInvalidArray(): void
     {
-        $containerMeta = new ContainerMeta(['non-existent-file.xml', __DIR__.'/../../acceptance/container.xml']);
+        $containerMeta = new ContainerMeta(['non-existent-file.xml', __DIR__.'/../../fixture/container.xml']);
         $service = $containerMeta->get('service_container');
         $this->assertSame('Symfony\Component\DependencyInjection\ContainerInterface', $service->getClass());
     }
@@ -156,7 +156,7 @@ class ContainerMetaTest extends TestCase
                 'grandchild_collection' => [
                     'string' => 'something',
                 ],
-            ]
+            ],
         ], $this->containerMeta->getParameter('nested_collection'));
     }
 
@@ -201,27 +201,27 @@ class ContainerMetaTest extends TestCase
         yield [
             'dummy_service_with_locator2',
             'App\Controller\DummyController',
-            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService'
+            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService',
         ];
         yield [
             'dummy_service_with_locator3',
             'App\Controller\DummyController',
-            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService'
+            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService',
         ];
         yield [
             'dummy_service_with_locator3',
             'App\SomeClass',
-            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService'
+            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService',
         ];
         yield [
             'dummy_service_with_locator2',
             'App\SomeClass',
-            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService'
+            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService',
         ];
         yield [
             'dummy_service_with_locator',
             'App\SomeClass',
-            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService'
+            'Psalm\SymfonyPsalmPlugin\Tests\Fixture\DummyPrivateService',
         ];
     }
 }

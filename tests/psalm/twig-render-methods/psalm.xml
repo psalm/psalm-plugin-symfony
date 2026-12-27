@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<!-- For the options twigRenderMethod and twigConstant: the methods of other classes than those of Twig and Symfony that render a template, and how they name it -->
+<psalm
+    errorLevel="2"
+    findUnusedCode="false"
+    ensureOverrideAttribute="false"
+    loadLibraryPlugins="false"
+    allFunctionsGlobal="true"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="templates"/>
+        <directory name="views"/>
+        <directory name="../twig-support"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <fileExtensions>
+        <extension name=".php"/>
+        <extension name=".twig" checker="../../../src/Twig/TemplateFileAnalyzer.php" scanner="../../../src/Twig/TemplateFileScanner.php"/>
+    </fileExtensions>
+    <plugins>
+        <plugin filename="../twig-support/InlineTemplates.php"/>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
+            <!-- fixtures/ConfiguredMethodRendersTemplate.php -->
+            <twigRenderMethod>ConfiguredMethodRendersTemplate\Renderer::render</twigRenderMethod>
+            <twigRenderMethod>ConfiguredMethodRendersTemplate\RendererInterface::render</twigRenderMethod>
+            <twigRenderMethod>ConfiguredMethodRendersTemplate\StaticRenderer::render</twigRenderMethod>
+            <twigRenderMethod templateArgument="1" contextArgument="2">\ConfiguredMethodRendersTemplate\LaterArgumentsRenderer::fetch</twigRenderMethod>
+            <!-- fixtures/DirectoryArgumentLocatesTemplate.php -->
+            <twigRenderMethod templateArgument="1" contextArgument="2" templateDirectoryArgument="0">DirectoryArgumentLocatesTemplate\Renderer::fetch</twigRenderMethod>
+            <twigConstant name="EMAILS_DIRECTORY">/../templates/emails</twigConstant>
+        </pluginClass>
+    </plugins>
+</psalm>

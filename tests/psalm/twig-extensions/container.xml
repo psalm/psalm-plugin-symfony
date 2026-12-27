@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<container xmlns="http://symfony.com/schema/dic/services" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://symfony.com/schema/dic/services https://symfony.com/schema/dic/services/services-1.0.xsd">
+  <services>
+    <service id="twig" class="Twig\Environment" public="true">
+      <call method="addExtension"><argument type="service" id="FixtureExtensions"/></call>
+      <call method="addExtension"><argument type="service" id="AttributesDeclareFilters"/></call>
+      <call method="addExtension"><argument type="service" id="NoConstructor"/></call>
+      <call method="addExtension"><argument type="service" id="OptionalService"/></call>
+      <call method="addExtension"><argument type="service" id="FailingConstructor"/></call>
+      <call method="addExtension"><argument type="service" id="RequiredService"/></call>
+    </service>
+    <service id="FixtureExtensions" class="FixtureExtensions"/>
+    <!-- fixtures/ExtensionsOfContainer/ -->
+    <service id="AttributesDeclareFilters" class="Twig\Extension\AttributeExtension">
+      <argument>ExtensionsOfContainer\AttributesDeclareFilters\TwigRuntime</argument>
+    </service>
+    <service id="NoConstructor" class="ExtensionsOfContainer\BuiltWithoutServices\NoConstructor"/>
+    <service id="OptionalService" class="ExtensionsOfContainer\BuiltWithoutServices\OptionalService"/>
+    <service id="FailingConstructor" class="ExtensionsOfContainer\BuiltWithoutServices\FailingConstructor"/>
+    <service id="RequiredService" class="ExtensionsOfContainer\BuiltWithoutServices\RequiredService"/>
+  </services>
+</container>

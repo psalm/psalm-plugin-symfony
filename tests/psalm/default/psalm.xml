@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!-- What needs no XML file of a container; an unused suppression is an error, which checks that suppressing an issue of the
+     plugin counts as a use -->
+<psalm
+    errorLevel="1"
+    findUnusedCode="false"
+    findUnusedPsalmSuppress="true"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/>
+    </plugins>
+    <!-- Request::get() is internal since Symfony 6.4 and deprecated since Symfony 7.4 -->
+    <issueHandlers>
+        <InternalMethod>
+            <errorLevel type="info">
+                <file name="fixtures/Taints/RequestInput/RequestGetIsInput.php"/>
+            </errorLevel>
+        </InternalMethod>
+        <DeprecatedMethod>
+            <errorLevel type="info">
+                <file name="fixtures/Taints/RequestInput/RequestGetIsInput.php"/>
+            </errorLevel>
+        </DeprecatedMethod>
+    </issueHandlers>
+</psalm>

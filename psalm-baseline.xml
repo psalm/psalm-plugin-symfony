@@ -16,12 +16,6 @@
       <code><![CDATA[getcwd()]]></code>
     </PossiblyFalseOperand>
   </file>
-  <file src="src/Test/CodeceptionModule.php">
-    <PossiblyFalseArgument>
-      <code><![CDATA[$cacheContent]]></code>
-      <code><![CDATA[$cacheContent]]></code>
-    </PossiblyFalseArgument>
-  </file>
   <file src="src/Twig/CachedTemplatesRegistry.php">
     <InvalidReturnType>
       <code><![CDATA[\Generator<string>]]></code>

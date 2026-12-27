@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!-- The config of symfony-ai/, for a fixture that would taint the templates of the others: variables with unknown names
+     reach every template -->
+<psalm
+    errorLevel="2"
+    findUnusedCode="true"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <stubs>
+        <file name="../symfony-ai/SymfonyAi.phpstub"/>
+    </stubs>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/>
+    </plugins>
+    <issueHandlers>
+        <UnusedVariable errorLevel="info"/>
+        <UnusedParam errorLevel="info"/>
+        <UnusedFunctionCall errorLevel="info"/>
+        <UnusedMethodCall errorLevel="info"/>
+        <MixedArgumentTypeCoercion errorLevel="info"/>
+    </issueHandlers>
+</psalm>
