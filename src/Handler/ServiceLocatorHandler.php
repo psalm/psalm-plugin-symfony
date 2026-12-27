@@ -359,8 +359,12 @@ final class ServiceLocatorHandler implements AfterClassLikeVisitInterface, After
         if (null === $map) {
             return;
         }
-        $keys = $source->getNodeTypeProvider()->getType($expr->args[0]->value);
         $array = $map->getSingleAtomic();
+        // the services are not known, e.g. for a tag name: the declared type of the locator stands
+        if (!$array instanceof TKeyedArray && !$map->isEmptyArray()) {
+            return;
+        }
+        $keys = $source->getNodeTypeProvider()->getType($expr->args[0]->value);
         $result = null;
         foreach ($keys?->getAtomicTypes() ?? [] as $key) {
             if (!$key instanceof TLiteralString) {
