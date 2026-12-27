@@ -57,7 +57,7 @@ final class ContainerMeta
             $id = $this->serviceLocators[$this->classLocators[$contextClass]][$id];
 
             try {
-                $definition = $this->getDefinition($id);
+                $definition = clone $this->getDefinition($id);
             } catch (ServiceNotFoundException $e) {
                 if (!class_exists($id)) {
                     throw $e;
@@ -260,7 +260,7 @@ final class ContainerMeta
                 throw $serviceNotFoundException;
             }
 
-            $definition = $this->container->getDefinition((string) $alias);
+            $definition = clone $this->container->getDefinition((string) $alias);
             $definition->setPublic($alias->isPublic());
         }
 

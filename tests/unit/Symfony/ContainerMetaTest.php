@@ -67,6 +67,18 @@ class ContainerMetaTest extends TestCase
         ];
     }
 
+    public function testPrivateAliasKeepsServicePublic(): void
+    {
+        self::assertFalse($this->containerMeta->get('Doctrine\ORM\EntityManagerInterface')->isPublic());
+        self::assertTrue($this->containerMeta->get('doctrine.orm.default_entity_manager')->isPublic());
+    }
+
+    public function testServiceLocatorKeepsServicePrivate(): void
+    {
+        self::assertTrue($this->containerMeta->get('dummy_service_with_locator', 'App\Controller\DummyController')->isPublic());
+        self::assertFalse($this->containerMeta->get('dummy_private_service')->isPublic());
+    }
+
     public function testSubscribedServiceIds(): void
     {
         self::assertSame([
