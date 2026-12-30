@@ -237,6 +237,62 @@ Feature: ConsoleArgument
       | Trace | $arg8: string       |
     And I see no other errors
 
+  Scenario: Inferring argument types for a null mode
+    Given I have the following code
+      """
+      final class MyCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->addArgument('null_mode', null, 'description');
+          $this->addArgument('null_mode_default', null, 'description', 'default value');
+          $this->addArgument('omitted_mode');
+        }
+
+        #[\Override]
+        public function execute(InputInterface $input, OutputInterface $output): int
+        {
+          /** @psalm-trace $nullMode */
+          $nullMode = $input->getArgument('null_mode');
+
+          /** @psalm-trace $nullModeDefault */
+          $nullModeDefault = $input->getArgument('null_mode_default');
+
+          /** @psalm-trace $omittedMode */
+          $omittedMode = $input->getArgument('omitted_mode');
+
+          return 0;
+        }
+      }
+
+      final class DefinitionCommand extends Command
+      {
+        #[\Override]
+        public function configure(): void
+        {
+          $this->setDefinition([new InputArgument('null_mode', null, 'description')]);
+        }
+
+        #[\Override]
+        public function execute(InputInterface $input, OutputInterface $output): int
+        {
+          /** @psalm-trace $definitionNullMode */
+          $definitionNullMode = $input->getArgument('null_mode');
+
+          return 0;
+        }
+      }
+      """
+    When I run Psalm
+    Then I see these errors
+      | Type  | Message                           |
+      | Trace | $nullMode: null\|string           |
+      | Trace | $nullModeDefault: string          |
+      | Trace | $omittedMode: null\|string        |
+      | Trace | $definitionNullMode: null\|string |
+    And I see no other errors
+
   Scenario Outline: Asserting array arguments return types have inferred
     Given I have the following code
       """

@@ -142,9 +142,10 @@ final class ConsoleHandler implements AfterMethodCallAnalysisInterface
         }
 
         $modeParam = $normalizedParams['mode'];
-        if ($modeParam) {
+        $types = $statements_source->getNodeTypeProvider();
+        if ($modeParam && !$types->getType($modeParam->value)?->isNull()) {
             try {
-                $mode = self::getModeValue($modeParam->value, $statements_source->getNodeTypeProvider());
+                $mode = self::getModeValue($modeParam->value, $types);
             } catch (InvalidConsoleModeException $e) {
                 self::reportInvalidMode(
                     $event,
