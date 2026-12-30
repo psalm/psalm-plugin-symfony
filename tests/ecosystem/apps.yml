@@ -1,0 +1,332 @@
+# Real Symfony projects that the ecosystem diff analyses with the plugin of the base and of the head of a pull request.
+# Fields: https://github.com/psalm/ecosystem-diff#appsyml
+#
+# `default` runs on every pull request that changes the plugin. A project belongs there only while the whole check
+# stays below 5 minutes, and while `run --self-check`, repeated under load, never shows a difference.
+base_branch: 5.x
+# Mbin and Ilios require PHP 8.5. The others install on it with ignored platform requirements.
+php: "8.5"
+# Psalm itself requires `psalm/plugin-symfony`, so Composer has to see the checkout as a version that satisfies it.
+plugin_version: 5.x-dev
+# As many threads as the runners of GitHub have cores.
+psalm_args: --threads=4
+
+# The plugin reads the compiled container (see psalm.xml) and stops when there is none.
+#
+# An application writes it during `composer update`: its Composer scripts run `cache:clear`. That dumps the container as
+# XML only in a debug environment, and many applications ship `APP_ENV=prod`. So this default sets the dev environment.
+# An application with its own `before_install` repeats it when it needs it.
+#
+# A bundle has no kernel. Its `before_install` writes an empty container instead (the anchor `empty-container`). Never
+# make that the default: an application that fails to write its container would be analysed with the empty one, and
+# nobody would see it.
+before_install: printf 'APP_ENV=dev\nAPP_DEBUG=1\n' > .env.local
+
+groups:
+  default: Runs on every pull request that changes the plugin
+  # A project of `large` is in no other group, so that no rule of `paths` starts it.
+  large: Slow or large, on request and before a release
+  app: Applications, analysed with their compiled container
+  bundle: Bundles and libraries without a kernel, analysed with an empty container
+  api: API Platform, serializer, request mapping attributes
+  forms: Form types and validators
+  messenger: Messenger buses, handlers and envelopes
+  doctrine: Repositories and query builders
+  twig: Many Twig templates and Twig extensions
+  taint: Many taint sources and sinks
+  console: Console commands
+  live: Symfony UX live components
+  ai: Symfony AI
+  symfony-6: Symfony 6.4, the oldest version that installs next to Psalm 7
+  symfony-7: Symfony 7.4
+
+# A bare `/ecosystem-diff` adds these for the files that the pull request changes. Every matching line applies.
+paths:
+  "src/Twig/*": twig
+  "src/Symfony/*": app
+  "src/Handler/Container*": app
+  "src/Handler/ParameterBag*": app
+  "src/Handler/Router*": app
+  "src/Handler/ServiceLocator*": app
+  "src/Handler/AutowireCallable*": app
+  "src/Handler/FrameworkCalls*": app
+  "src/Handler/Console*": console
+  "src/Stubs/common/Component/Console/*": console
+  "src/Handler/Doctrine*": doctrine
+  "src/Handler/LiveComponent*": live
+  "src/Handler/AiTemplate*": ai
+  "src/Handler/ControllerArgument*": api taint
+  "src/Handler/HeaderBag*": taint
+  "src/Handler/InsecureCookie*": taint
+  "src/Handler/ValidatorRegex*": forms taint
+  "src/Provider/Form*": forms
+  "src/Stubs/common/Component/Form/*": forms
+  "src/Stubs/*/Component/Validator/*": forms
+  "src/Stubs/common/Component/Messenger/*": messenger
+  "src/Stubs/*/Component/Serializer/*": api
+  "src/Stubs/*/Component/HttpFoundation/*": taint
+  "src/Stubs/*/Component/Process/*": taint console
+  "src/Stubs/common/Component/Mime/*": taint
+  "src/Stubs/common/Component/Mailer/*": taint
+  "src/Stubs/common/Twig/*": twig
+  "src/Stubs/6/*": symfony-6
+  "src/Stubs/7/*": symfony-7
+
+apps:
+  # --- Applications ---------------------------------------------------------------------------------------------------
+
+  - name: demo
+    repo: https://github.com/symfony/demo
+    ref: "2057831c670e25acfd093d3bf07ed4646f0f37fd"
+    groups: [default, app, forms, live]
+    why: "the reference application of Symfony: attributes, forms, Twig, Doctrine. Small and clean, so every new issue is easy to read"
+
+  - name: part-db
+    repo: https://github.com/Part-DB/Part-DB-server
+    ref: "3a2bb8b3d344b0708072a9f286d2a9579b1a74b2"
+    groups: [default, app, api, forms, doctrine, twig, taint, ai, symfony-7]
+    why: "inventory with API Platform and Symfony AI: reacts to more kinds of plugin changes than any other, and has almost all uses of #[AutowireCallable] and #[AutowireMethodOf]"
+
+  - name: mbin
+    repo: https://github.com/MbinOrg/mbin
+    ref: "0ce0c0ac04a4e7e12025f3fe547601f33618ea36"
+    groups: [app, api, messenger, doctrine, twig, taint]
+    # It ships no .env, only examples.
+    before_install: cp .env.example .env && printf 'APP_ENV=dev\nAPP_DEBUG=1\n' > .env.local
+    # With more threads, InvalidClassConstantType in src/PageView/ comes and goes. One thread is too slow for `default`.
+    psalm_args: --threads=1
+    why: "fediverse aggregator: the most Messenger code and request mapping attributes, so controller arguments as taint sources show here first"
+
+  - name: kimai
+    repo: https://github.com/kimai/kimai
+    ref: "727e36739ac2fa0f29fae8ea41c86ef3d684a44b"
+    groups: [default, app, forms, doctrine, twig, console, symfony-6]
+    why: "time tracking on Symfony 6.4 with Doctrine ORM 2: the stubs of Symfony 6 and of forms, PrivateService"
+
+  - name: ec-cube
+    repo: https://github.com/EC-CUBE/ec-cube
+    ref: "4e32201fa8c762369d45a967f4c55f7f21c2f67a"
+    groups: [default, app, forms, doctrine, twig, taint, console, symfony-7]
+    dirs: ["src/Eccube"]
+    why: "shop with a kernel of its own (build directory, namespace): forms, Regex constraints, console inputs, HeaderBag::get(), getErrors()"
+
+  - name: packagist
+    repo: https://github.com/composer/packagist
+    ref: "133d97770c8ea21f6927c87101cba74bdc275e21"
+    groups: [default, app, doctrine, twig, taint]
+    # Its system cache is APCu, an extension that the runner may not have.
+    before_install: sed -i.bak 's/cache.adapter.apcu/cache.adapter.system/' config/packages/cache.yaml
+    why: "packagist.org: getRepository(), request input, route parameters, LockableTrait"
+
+  - name: api-platform-demo
+    repo: https://github.com/api-platform/demo
+    ref: "d0caeb3ce520e29da3add11be0bff7154f2b910e"
+    groups: [app, api]
+    # The application is in api/, and the tool installs in the root of the repository.
+    before_install: cp -R api/. .
+    why: "resources, state processors and filters by attribute, almost no controllers. Not in `default`: switching off whole groups of plugin features changed nothing here"
+
+  - name: ai-demo
+    repo: https://github.com/symfony/ai-demo
+    # A tag (v1.0.0-BETA1), not the main branch: without a composer.lock it gets the newest symfony/ai-* packages, and
+    # the main branch did not boot with them.
+    ref: "8577d41e0077b2a9e5ad2a9dfe43504f2d8a9c52"
+    groups: [default, app, ai, live]
+    why: "the only small application with Symfony AI: agents, message templates, live components with writable props"
+
+  - name: ilios
+    repo: https://github.com/ilios/ilios
+    ref: "e667bcd4e3190aa6190d921511ae0560a708f0bb"
+    groups: [app, api, doctrine, console]
+    why: "curriculum management API that runs Psalm with this plugin itself: route parameters, query builder parameters"
+
+  - name: bolt
+    repo: https://github.com/bolt/core
+    ref: "19ed188f259079fe64d47b445c6c519779f3294a"
+    groups: [app, twig, symfony-6]
+    why: "CMS on Symfony 6.4: Twig filters and functions, #[Required], ContainerDependency"
+
+  - name: solidinvoice
+    repo: https://github.com/SolidInvoice/SolidInvoice
+    ref: "4c7d28f48ce5c4e133d73dfad0541d68cc8aa3ac"
+    groups: [large]
+    # Its `bin-dir` is bin/, and the tool starts vendor/bin/psalm.
+    before_install: composer config --unset bin-dir
+    why: "invoicing: the most live components, #[AutowireLocator], a very large container"
+
+  - name: sylius
+    repo: https://github.com/Sylius/Sylius
+    ref: "f7e0884f1bb149ea4e3a84097ec377acbb4bad22"
+    groups: [large]
+    dirs: ["src/Sylius/Abstraction", "src/Sylius/Bundle", "src/Sylius/Component"]
+    # Without a server version Doctrine asks the database for it.
+    before_install: printf 'APP_ENV=dev\nAPP_DEBUG=1\nDATABASE_URL=mysql://root@127.0.0.1/sylius?serverVersion=8.0.33\n' > .env.local
+    why: "shop framework: many bundles, templates, live components and constraint validators"
+
+  - name: mautic
+    repo: https://github.com/mautic/mautic
+    ref: "55d79495c3b10bbbefc6fad7724fce0ec314278f"
+    groups: [large]
+    dirs: ["app/bundles", "app/middlewares", "plugins"]
+    # Its Composer scripts run npm. Replace them by the one step that the analysis needs.
+    before_install: >-
+      printf 'APP_ENV=dev\nAPP_DEBUG=1\n' > .env.local &&
+      composer config scripts.post-update-cmd '@php bin/console cache:warmup'
+    why: "marketing automation, the largest of the list: request input, taint, #[Required]"
+
+  # --- Bundles and libraries ------------------------------------------------------------------------------------------
+
+  - name: easyadmin
+    repo: https://github.com/EasyCorp/EasyAdminBundle
+    ref: "932eb30c83ea830cc1f82c1298946c5891b4b52c"
+    groups: [default, bundle, forms, twig]
+    before_install: &empty-container >-
+      mkdir -p var/cache/dev &&
+      echo '<container xmlns="http://symfony.com/schema/dic/services"/>' > var/cache/dev/App_KernelDevDebugContainer.xml
+    why: "admin generator: container get() calls, many templates, enums, uploads"
+
+  - name: sonata-admin
+    repo: https://github.com/sonata-project/SonataAdminBundle
+    ref: "5c5e3a302ac605bfe7e260b638ae56761e5fe47b"
+    groups: [bundle, forms, twig]
+    before_install: *empty-container
+    why: "admin generator of the older style: services by string id, getParameter(), PropertyAccess, form types"
+
+  - name: maker-bundle
+    repo: https://github.com/symfony/maker-bundle
+    ref: "b254f4443781e3f6f2e46682f03e411ab78c6b2a"
+    groups: [default, bundle, console]
+    # Not templates/: they are PHP templates of generated code.
+    dirs: ["src"]
+    before_install: *empty-container
+    why: "console commands: getArgument(), getOption() and their definitions"
+
+  - name: messenger-monitor
+    repo: https://github.com/zenstruck/messenger-monitor-bundle
+    ref: "241478d346b60a939b830475938e03b6f95ba894"
+    groups: [default, bundle, messenger]
+    # PHPUnit 9 and 10 cannot be installed next to Psalm 7 (it requires psalm/plugin-phpunit, which conflicts with them).
+    before_install: &empty-container-without-phpunit >-
+      composer remove --dev --no-update phpunit/phpunit &&
+      mkdir -p var/cache/dev &&
+      echo '<container xmlns="http://symfony.com/schema/dic/services"/>' > var/cache/dev/App_KernelDevDebugContainer.xml
+    why: "Envelope::last() and all() with a stamp class, barely used anywhere else in the list"
+
+  - name: ux-live-component
+    repo: https://github.com/symfony/ux-live-component
+    ref: "a5aadffb5dd1596d942ea9bd26b3febb4c7cc734"
+    groups: [default, bundle, live]
+    before_install: *empty-container
+    why: "the bundle behind the live component attributes: service subscribers, container get()"
+
+  - name: api-platform-core
+    repo: https://github.com/api-platform/core
+    ref: "703aa7c2a8618628335cf0186c760e0db29cbc33"
+    groups: [bundle, api, taint]
+    before_install: *empty-container
+    why: "serializer, PropertyAccess, PSR container, taint"
+
+  - name: composer
+    repo: https://github.com/composer/composer
+    ref: "8784e72c2c422c0ebb52d46609a6f4caebc766b1"
+    groups: [bundle, console, taint]
+    dirs: ["src/Composer"]
+    # It uses Symfony components without the container, and the plugin needs these three packages to read even an
+    # empty one.
+    before_install: >-
+      composer require --dev --no-update symfony/dependency-injection symfony/http-kernel symfony/config &&
+      mkdir -p var/cache/dev &&
+      echo '<container xmlns="http://symfony.com/schema/dic/services"/>' > var/cache/dev/App_KernelDevDebugContainer.xml
+    why: "no framework: the most console code, Process and shell sinks, several major versions of Symfony components"
+
+  - name: castor
+    repo: https://github.com/jolicode/castor
+    ref: "322fe7056bcf60c37395ea69ab498ee59f6003a9"
+    groups: [bundle, console]
+    before_install: *empty-container
+    why: "task runner on the console component: many Process calls, cache contracts"
+
+  - name: doctrine-extensions
+    repo: https://github.com/doctrine-extensions/DoctrineExtensions
+    ref: "d331cfca2ef170407a4fc210e4715fafbc5a344a"
+    groups: [bundle, doctrine]
+    before_install: *empty-container-without-phpunit
+    why: "Gedmo: @Annotation classes, entity managers and query builders without the framework"
+
+  - name: doctrine-bundle
+    repo: https://github.com/doctrine/DoctrineBundle
+    ref: "cdd1e284d072d26a67f8662c46947bcbe151c1be"
+    groups: [bundle, doctrine, console]
+    before_install: *empty-container
+    why: "the bundle between Symfony and Doctrine: compiler passes, console commands, FileLocator"
+
+  - name: forumify
+    repo: https://github.com/forumify/forumify-platform
+    ref: "ffd919839050a6775c027d5062a323bf74849a02"
+    groups: [bundle, live, api, forms, twig, symfony-7]
+    before_install: *empty-container
+    why: "forum as a bundle on Symfony 7.4: live components, #[AutowireLocator], API Platform"
+
+  - name: nelmio-api-doc
+    repo: https://github.com/nelmio/NelmioApiDocBundle
+    ref: "1468c2c4e5228c30a7fa14d1219f2860bc4e434a"
+    groups: [bundle, api]
+    before_install: *empty-container-without-phpunit
+    why: "reads routes, forms and validators to describe an API: RouteCollection, ContainerDependency"
+
+  - name: webauthn
+    repo: https://github.com/web-auth/webauthn-framework
+    ref: "b817f74a69a78f3630f97e349d92c8562fdf52a8"
+    groups: [bundle, api]
+    dirs: ["src/symfony/src", "src/webauthn/src"]
+    before_install: *empty-container
+    why: "the most denormalizers and denormalize() calls"
+
+  - name: fos-rest
+    repo: https://github.com/FriendsOfSymfony/FOSRestBundle
+    ref: "0a0d597a79734a8bd3a90cf6fa58de82940fc873"
+    groups: [bundle, api, symfony-6]
+    dirs: [Context, Controller, Decoder, DependencyInjection, ErrorRenderer, EventListener, Exception, Form, Negotiation, Normalizer, Request, Response, Serializer, Util, Validator, Version, View, FOSRestBundle.php]
+    before_install: *empty-container
+    why: "almost all uses of ParamConverter, @Annotation classes, framework-bundle 6.4 next to http-foundation 7.4"
+
+  - name: lexik-jwt
+    repo: https://github.com/lexik/LexikJWTAuthenticationBundle
+    ref: "8d614e1406ffabd36b1de5d3560e2dcc9db75e79"
+    groups: [bundle, api, console]
+    dirs: [Command, DependencyInjection, Encoder, Event, EventListener, Exception, Helper, OpenApi, Response, Security, Services, Signature, Subscriber, TokenExtractor, Events.php, LexikJWTAuthenticationBundle.php]
+    before_install: *empty-container
+    why: "authenticators, token extractors from headers and cookies, console commands"
+
+  - name: liip-imagine
+    repo: https://github.com/liip/LiipImagineBundle
+    ref: "8ab095b983da17c3a2b7cdf9b1e1b6eb2e52d45e"
+    groups: [bundle, console]
+    dirs: [Async, Binary, Command, Component, Config, Controller, DependencyInjection, Events, Exception, Factory, Form, Imagine, Message, Model, Service, Templating, Utility, ImagineEvents.php, LiipImagineBundle.php]
+    before_install: *empty-container
+    why: "controllers that redirect and send files, a config tree, Messenger handlers"
+
+  - name: vich-uploader
+    repo: https://github.com/dustin10/VichUploaderBundle
+    ref: "ef0dae596677c668eb5a7adc83db3aaa160bdd85"
+    groups: [bundle, forms]
+    before_install: *empty-container
+    why: "uploads: UploadedFile, PropertyAccess, form types, TaintedFile"
+
+  - name: contao
+    repo: https://github.com/contao/contao
+    ref: "d37f13cebd3ef253ec9bc55dcc5df1d5bde456e1"
+    groups: [bundle, taint, console]
+    dirs: ["*-bundle/src", "loupe-bridge/src"]
+    before_install: *empty-container
+    # With more threads, one MixedAssignment comes and goes.
+    psalm_args: --threads=1
+    why: "CMS as a set of bundles: the most container get() calls, request input, console inputs"
+
+  - name: sulu
+    repo: https://github.com/sulu/sulu
+    ref: "b6fafa127429950708d426ed67805dda7e871a53"
+    groups: [bundle, doctrine, messenger, console]
+    dirs: ["src/Sulu", "packages/*/src"]
+    before_install: *empty-container
+    why: "CMS as a set of bundles: getParameter(), query builder parameters, event subscribers"
