@@ -146,6 +146,10 @@ apps:
     repo: https://github.com/bolt/core
     ref: "19ed188f259079fe64d47b445c6c519779f3294a"
     groups: [app, twig, symfony-6]
+    # Its own Composer script skips `cache:clear` on GitHub Actions, so no container would be written there.
+    before_install: >-
+      printf 'APP_ENV=dev\nAPP_DEBUG=1\n' > .env.local &&
+      composer config scripts.post-update-cmd '@php bin/console cache:clear'
     why: "CMS on Symfony 6.4: Twig filters and functions, #[Required], ContainerDependency"
 
   - name: solidinvoice
