@@ -175,7 +175,14 @@ Feature: Autowired locators
     Then I see no errors
 
   Scenario: SubscribedService supports property get hooks
-    Given I have the following code
+    Given I have the following config
+      """
+      <psalm errorLevel="1" findUnusedCode="false" phpVersion="8.4">
+        <projectFiles> <directory name="."/> <ignoreFiles> <directory name="../../vendor"/> </ignoreFiles> </projectFiles>
+        <plugins> <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin"/> </plugins>
+      </psalm>
+      """
+    And I have the following code
       """
       <?php
       use Symfony\Contracts\Service\Attribute\SubscribedService;
