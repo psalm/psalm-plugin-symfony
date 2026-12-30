@@ -26,8 +26,8 @@ use Psalm\Type\Atomic\TLiteralString;
 use Psalm\Type\Union;
 
 /**
- * Marks the code that Symfony, Doctrine and Twig call because of an attribute, a serializer call or a Twig callable as
- * used. The calls that the container knows of are recorded by {@see ContainerHandler}.
+ * Marks the kernel, and the code that Symfony, Doctrine and Twig call because of an attribute, a serializer call or a Twig
+ * callable, as used. The calls that the container knows of are recorded by {@see ContainerHandler}.
  */
 final class FrameworkCallsHandler implements AfterCodebasePopulatedInterface, AfterMethodCallAnalysisInterface, AfterExpressionAnalysisInterface, AfterFunctionLikeAnalysisInterface
 {
@@ -59,6 +59,17 @@ final class FrameworkCallsHandler implements AfterCodebasePopulatedInterface, Af
         'Twig\Attribute\AsTwigTest' => FrameworkCalls::TWIG,
     ];
 
+    private const KERNEL_INTERFACES = [
+        'symfony\component\httpkernel\kernelinterface',
+        // since Symfony 8.2, also of a kernel without HTTP
+        'symfony\component\dependencyinjection\kernel\kernelinterface',
+    ];
+
+    /**
+     * `MicroKernelTrait` calls the two private methods through reflection.
+     */
+    private const KERNEL_METHODS = ['__construct', 'configureContainer', 'configureRoutes'];
+
     public const MAP_REQUEST_PAYLOAD = 'Symfony\Component\HttpKernel\Attribute\MapRequestPayload';
 
     /**
@@ -89,6 +100,10 @@ final class FrameworkCallsHandler implements AfterCodebasePopulatedInterface, Af
             }
 
             self::callAttributedMethods($codebase, $storage);
+
+            if (!$storage->abstract && [] !== array_intersect(self::KERNEL_INTERFACES, array_keys($storage->class_implements))) {
+                self::useKernel($codebase, $storage);
+            }
         }
     }
 
@@ -205,6 +220,17 @@ final class FrameworkCallsHandler implements AfterCodebasePopulatedInterface, Af
                     FrameworkCalls::callMethod($codebase, $storage->name, $callback, FrameworkCalls::VALIDATOR);
                 }
             }
+        }
+    }
+
+    /**
+     * `public/index.php` and `bin/console` create the kernel, but they are usually not among the analysed files.
+     */
+    private static function useKernel(Codebase $codebase, ClassLikeStorage $storage): void
+    {
+        FrameworkCalls::useClass($codebase, $storage->name, FrameworkCalls::KERNEL);
+        foreach (self::KERNEL_METHODS as $method) {
+            FrameworkCalls::callMethod($codebase, $storage->name, $method, FrameworkCalls::KERNEL);
         }
     }
 
