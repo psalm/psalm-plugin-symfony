@@ -250,6 +250,10 @@ final class Plugin implements PluginEntryPointInterface, PluginFileReadsInterfac
                 $this->addStubs($registration, __DIR__.'/Stubs/'.$directory);
             }
         }
+        // Since 7.4, prototype() declares the parent node that end() returns. The stub would hide it.
+        if (!SymfonyVersion::isAtLeast('7.4', 'symfony/config', $configuredMajorVersion)) {
+            $this->addStubs($registration, __DIR__.'/Stubs/before-7.4/Component/Config');
+        }
         $this->addStubs($registration, __DIR__.'/Stubs/php');
 
         if (isset($config->twigCachePath)) {
