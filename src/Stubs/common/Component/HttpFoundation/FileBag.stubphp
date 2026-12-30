@@ -14,6 +14,8 @@ class FileBag extends ParameterBag
      * @param TDefault $default
      *
      * @return UploadedFile|array<array-key, mixed>|TDefault
+     *
+     * @psalm-taint-escape file
      */
     public function get(string $key, mixed $default = null): mixed {}
 }

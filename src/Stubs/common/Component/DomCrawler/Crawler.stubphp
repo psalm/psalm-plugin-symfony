@@ -1,0 +1,14 @@
+<?php
+
+namespace Symfony\Component\DomCrawler;
+
+/**
+ * @implements \IteratorAggregate<int, \DOMNode>
+ */
+class Crawler implements \Countable, \IteratorAggregate
+{
+    /**
+     * @psalm-taint-sink xpath $xpath
+     */
+    public function filterXPath(string $xpath): static {}
+}

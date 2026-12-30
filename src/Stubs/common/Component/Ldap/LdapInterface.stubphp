@@ -1,0 +1,20 @@
+<?php
+
+namespace Symfony\Component\Ldap;
+
+use Symfony\Component\Ldap\Adapter\QueryInterface;
+
+interface LdapInterface
+{
+    /**
+     * @psalm-taint-sink ldap $dn
+     * @psalm-taint-sink ldap $query
+     */
+    public function query(string $dn, string $query, array $options = []): QueryInterface;
+
+    /**
+     * @psalm-taint-escape ldap
+     * @psalm-flow ($subject) -> return
+     */
+    public function escape(string $subject, string $ignore = '', int $flags = 0): string;
+}

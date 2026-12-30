@@ -1,0 +1,11 @@
+<?php
+
+namespace Symfony\Component\Filesystem;
+
+class Filesystem
+{
+    /**
+     * @psalm-taint-sink file $filename
+     */
+    public function readFile(string $filename): string {}
+}

@@ -64,6 +64,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileReadsInterfac
      * the directory starts with. On an older version, such a stub would hide that the method doesn't exist.
      */
     private const MINIMUM_VERSION_STUB_PACKAGES = [
+        '7.1/Component/Filesystem' => 'symfony/filesystem',
         '7.1/Component/HttpFoundation' => 'symfony/http-foundation',
         '7.3/Component/Process' => 'symfony/process',
     ];

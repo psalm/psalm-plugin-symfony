@@ -44,4 +44,11 @@ abstract class AbstractController implements ServiceSubscriberInterface
      * @psalm-taint-sink header $headers
      */
     protected function json(mixed $data, int $status = 200, array $headers = [], array $context = []): \Symfony\Component\HttpFoundation\JsonResponse {}
+
+    /**
+     * Returns a BinaryFileResponse object with original or customized file name and disposition header.
+     *
+     * @psalm-taint-sink file $file
+     */
+    protected function file(\SplFileInfo|string $file, ?string $fileName = null, string $disposition = \Symfony\Component\HttpFoundation\ResponseHeaderBag::DISPOSITION_ATTACHMENT): \Symfony\Component\HttpFoundation\BinaryFileResponse {}
 }

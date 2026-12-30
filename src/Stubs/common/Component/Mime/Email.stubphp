@@ -5,6 +5,15 @@ namespace Symfony\Component\Mime;
 class Email extends Message
 {
     /**
+     * @param resource|string|null $body
+     *
+     * @return $this
+     *
+     * @psalm-taint-sink html $body
+     */
+    public function html($body, string $charset = 'utf-8'): static {}
+
+    /**
      * @return $this
      *
      * @psalm-taint-sink file $path
