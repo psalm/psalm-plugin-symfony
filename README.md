@@ -1,6 +1,17 @@
-# Symfony Psalm Plugin
+<p align="center">
+  <a href="https://psalm.dev"><img src="https://raw.githubusercontent.com/psalm/psalm.dev/master/assets/images/logo.svg" alt="Psalm" height="64" align="middle"></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://symfony.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://symfony.com/logos/symfony_white_02.png"><img src="https://symfony.com/logos/symfony_black_02.png" alt="Symfony" height="56" align="middle"></picture></a>
+</p>
 
-![Integrate](https://github.com/psalm/psalm-plugin-symfony/workflows/Integrate/badge.svg)
+<h1 align="center">Symfony plugin for Psalm</h1>
+
+<p align="center">
+  <a href="https://packagist.org/packages/psalm/plugin-symfony"><img src="https://img.shields.io/packagist/v/psalm/plugin-symfony.svg" alt="Packagist version"></a>
+  <a href="https://packagist.org/packages/psalm/plugin-symfony"><img src="https://img.shields.io/packagist/dt/psalm/plugin-symfony.svg" alt="Packagist downloads"></a>
+  <a href="https://shepherd.dev/github/psalm/psalm-plugin-symfony"><img src="https://shepherd.dev/github/psalm/psalm-plugin-symfony/coverage.svg" alt="Type coverage"></a>
+  <a href="https://github.com/psalm/psalm-plugin-symfony/actions/workflows/integrate.yaml?query=branch%3A5.x"><img src="https://github.com/psalm/psalm-plugin-symfony/actions/workflows/integrate.yaml/badge.svg?branch=5.x" alt="CI"></a>
+</p>
 
 ### Installation
 
