@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!--
+    The config of every project of the ecosystem diff, copied into its root.
+    A project with another layout sets `dirs` in apps.yml. Taint analysis and dead code analysis are on by default in Psalm 7.
+-->
+<psalm errorLevel="1" xmlns="https://getpsalm.org/schema/config">
+    <projectFiles allowMissingFiles="true">
+        <directory name="src" />
+        <directory name="templates" />
+        <ignoreFiles allowMissingFiles="true">
+            <directory name="vendor" />
+            <!-- Generated code. Part-DB's src/.preload.php requires the compiled container, and Psalm would read it. -->
+            <directory name="var" />
+            <file name="src/.preload.php" />
+            <!-- Test kernels with the same class name report DuplicateClass with the path of whichever file came first. -->
+            <directory name="**/Tests" />
+            <directory name="**/tests" />
+            <!-- Sylius has such kernels in test/. Not **/test: on macOS it also matches Test/, which is shipped code. -->
+            <directory name="src/Sylius/Bundle/*/test" />
+        </ignoreFiles>
+    </projectFiles>
+    <!-- The Twig analyser of the plugin: it needs taint analysis, and the Twig extensions of the compiled container. -->
+    <fileExtensions>
+        <extension name=".php" />
+        <extension name=".twig" checker="/vendor/psalm/plugin-symfony/src/Twig/TemplateFileAnalyzer.php" scanner="/vendor/psalm/plugin-symfony/src/Twig/TemplateFileScanner.php" />
+    </fileExtensions>
+    <plugins>
+        <pluginClass class="Psalm\SymfonyPsalmPlugin\Plugin">
+            <!--
+                The plugin takes the first file that exists and stops when none does. So a project never falls back to an
+                analysis without its container.
+                An application writes the file during `composer update`: its Composer scripts run `cache:clear` (see
+                `before_install` in apps.yml for those that need the dev environment first). A bundle has no kernel:
+                its `before_install` writes an empty container to the first path.
+            -->
+            <containerXml>var/cache/dev/App_KernelDevDebugContainer.xml</containerXml>
+            <!-- Kernels that are not App\Kernel: Mautic, SolidInvoice, Bolt, EC-CUBE (its own build directory). -->
+            <containerXml>var/cache/dev/AppKernelDevDebugContainer.xml</containerXml>
+            <containerXml>var/cache/dev/SolidInvoice_KernelDevDebugContainer.xml</containerXml>
+            <containerXml>var/cache/dev/Bolt_KernelDevDebugContainer.xml</containerXml>
+            <containerXml>var/build/dev/Eccube_KernelDevDebugContainer.xml</containerXml>
+        </pluginClass>
+    </plugins>
+</psalm>
