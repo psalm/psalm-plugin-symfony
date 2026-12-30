@@ -46,6 +46,7 @@ Enforces to use "InputArgument" and "InputOption" constants as a best practice.
 The plugin determines the real return type by checking the given argument and marks it as either "string" or "resource".
 - Detects the return type of `Symfony\Component\HttpFoundation\HeaderBag::get()` by checking the default value (third argument for < Symfony 4.4).
 - Detects the return types of `Symfony\Component\Messenger\Envelope::last` and `Symfony\Component\Messenger\Envelope::all`, based on the provided argument.
+- Reports unknown route names (`RouteNotFound`) and missing mandatory parameters (`MissingRouteParameter`) in the calls of `UrlGeneratorInterface::generate()`, `AbstractController::generateUrl()` and `AbstractController::redirectToRoute()`. The routes are read from `url_generating_routes.php` in the Symfony cache, next to the [configured](#configuration) container or in `var/cache/dev`: warm up the cache after changing routes.
 - Taint analysis for Symfony.
 - Taints the [controller arguments](#controller-arguments-tainting) Symfony takes from the request.
 - Taints what the browser sends to [Symfony UX live components](#symfony-ux-live-components-tainting).
