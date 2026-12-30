@@ -1,7 +1,7 @@
 <p align="center">
   <a href="https://psalm.dev"><img src="https://raw.githubusercontent.com/psalm/psalm.dev/master/assets/images/logo.svg" alt="Psalm" height="64" align="middle"></a>
   &nbsp;&nbsp;&nbsp;
-  <a href="https://symfony.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://symfony.com/logos/symfony_white_02.png"><img src="https://symfony.com/logos/symfony_black_02.png" alt="Symfony" height="56" align="middle"></picture></a>
+  <a href="https://symfony.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://symfony.com/logos/symfony_white_02.png"><img src="https://symfony.com/logos/symfony_black_02.png" alt="Symfony" height="48" align="middle"></picture></a>
 </p>
 
 <h1 align="center">Symfony plugin for Psalm</h1>
