@@ -149,14 +149,10 @@ final class ContainerMeta
     {
         $this->container = new ContainerBuilder();
 
-        if (Kernel::MAJOR_VERSION >= 8) {
-            $xmlLoaderClass = XmlFileLoader::class;
-        } else {
-            $xmlLoaderClass = 'Symfony\Component\DependencyInjection\Loader\XmlFileLoader';
-        }
-
+        // Symfony 8 removed its XML loader, the plugin ships a copy of it
+        $xmlLoaderClass = 'Symfony\Component\DependencyInjection\Loader\XmlFileLoader';
         if (!class_exists($xmlLoaderClass)) {
-            throw new \RuntimeException("The loader class '$xmlLoaderClass' does not exist.");
+            $xmlLoaderClass = XmlFileLoader::class;
         }
 
         $xml = new $xmlLoaderClass($this->container, new FileLocator());
