@@ -487,3 +487,95 @@ Feature: Autowired locators
       """
     When I run Psalm
     Then I see no errors
+
+  Scenario: A tagged locator keeps the service type of its docblock
+    Given I have the following code
+      """
+      <?php
+      use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
+      use Symfony\Component\DependencyInjection\ServiceLocator;
+
+      interface Strategy { public function run(): void; }
+      final class Runner {
+          /** @param ServiceLocator<Strategy> $strategies */
+          public function __construct(
+              #[AutowireLocator(Strategy::class)]
+              private ServiceLocator $strategies,
+          ) {}
+
+          public function run(string $name): void {
+              $strategy = $this->strategies->get($name);
+              $strategy->run();
+              $this->strategies->get('default')->run();
+          }
+
+          /** @param ServiceLocator<Strategy> $tagged */
+          public function runTagged(#[AutowireLocator('app.strategy')] ServiceLocator $tagged, string $name): void {
+              $strategy = $tagged->get($name);
+              $strategy->run();
+          }
+      }
+      """
+    When I run Psalm
+    Then I see no errors
+
+  Scenario: A literal map takes precedence over the service type of the docblock
+    Given I have the following code
+      """
+      <?php
+      use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
+      use Symfony\Component\DependencyInjection\ServiceLocator;
+
+      interface Strategy {}
+      interface FastStrategy extends Strategy { public function runFast(): void; }
+      final class Runner {
+          /** @param ServiceLocator<Strategy> $strategies */
+          public function __construct(
+              #[AutowireLocator(['fast' => FastStrategy::class])]
+              private ServiceLocator $strategies,
+          ) {}
+
+          public function run(): void {
+              $this->strategies->get('fast')->runFast();
+              $this->strategies->get('missing');
+          }
+      }
+      """
+    When I run Psalm
+    Then I see these errors
+      | Type            | Message   |
+      | ServiceNotFound | /missing/ |
+    And I see no other errors
+
+  Scenario: A tagged locator is not checked against the global container
+    Given I have the following code in "container.xml"
+      """
+      <?xml version="1.0" encoding="utf-8"?>
+      <container xmlns="http://symfony.com/schema/dic/services">
+        <services>
+          <service id="mail" class="Logger" public="false" />
+        </services>
+      </container>
+      """
+    And I have Symfony plugin enabled with the following config
+      """
+      <containerXml>container.xml</containerXml>
+      """
+    And I have the following code
+      """
+      <?php
+      use Psr\Container\ContainerInterface;
+      use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
+
+      final class Consumer {
+          public function __construct(
+              #[AutowireLocator('app.strategy')]
+              private ContainerInterface $services,
+          ) {}
+
+          public function strategy(): mixed { return $this->services->get('fast'); }
+          public function mailer(): mixed { return $this->services->get('mail'); }
+      }
+      """
+    When I run Psalm
+    Then I see no errors
