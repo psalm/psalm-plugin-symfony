@@ -15,7 +15,8 @@
             <!-- Test kernels with the same class name report DuplicateClass with the path of whichever file came first. -->
             <directory name="**/Tests" />
             <directory name="**/tests" />
-            <directory name="**/test" />
+            <!-- Sylius has such kernels in test/. Not **/test: on macOS it also matches Test/, which is shipped code. -->
+            <directory name="src/Sylius/Bundle/*/test" />
         </ignoreFiles>
     </projectFiles>
     <!-- The Twig analyser of the plugin: it needs taint analysis, and the Twig extensions of the compiled container. -->

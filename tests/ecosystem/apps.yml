@@ -40,7 +40,7 @@ groups:
   symfony-6: Symfony 6.4, the oldest version that installs next to Psalm 7
   symfony-7: Symfony 7.4
 
-# A bare `/ecosystem-diff` adds these for the files that the pull request changes. Every matching line applies.
+# A bare `/ecosystem-diff` and a local run without `--apps` add these for the changed files. Every matching line applies.
 paths:
   "src/Twig/*": twig
   "src/Symfony/*": app
@@ -55,6 +55,7 @@ paths:
   "src/Handler/Doctrine*": doctrine
   "src/Handler/LiveComponent*": live
   "src/Handler/AiTemplate*": ai
+  "src/Handler/Annotation*": doctrine-extensions fos-rest
   "src/Handler/ControllerArgument*": api taint
   "src/Handler/HeaderBag*": taint
   "src/Handler/InsecureCookie*": taint
@@ -69,6 +70,7 @@ paths:
   "src/Stubs/common/Component/Mime/*": taint
   "src/Stubs/common/Component/Mailer/*": taint
   "src/Stubs/common/Twig/*": twig
+  "src/Stubs/common/Bundle/FrameworkExtraBundle/*": fos-rest
   "src/Stubs/6/*": symfony-6
   "src/Stubs/7/*": symfony-7
 
