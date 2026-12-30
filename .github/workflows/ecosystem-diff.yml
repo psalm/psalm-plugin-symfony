@@ -26,7 +26,7 @@ permissions: {}
 
 jobs:
   diff:
-    uses: psalm/ecosystem-diff/.github/workflows/ecosystem-diff.yml@9c5be710f4d5b2b7f6ece9bb1368c1e02f15f85d # v0.1.1
+    uses: psalm/ecosystem-diff/.github/workflows/ecosystem-diff.yml@169d4cebae23e0fce3ee9d2bf881c806cb29f463 # v0.1.2
     permissions: # the most that a job of the called workflow can get
       contents: read
       issues: write # reactions on the comment
