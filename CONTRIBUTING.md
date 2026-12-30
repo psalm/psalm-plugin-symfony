@@ -40,5 +40,3 @@ tests/ecosystem/run --self-check <ref>               # one commit as both sides,
 ```
 
 No difference proves something only when a project uses the feature that you changed. Search the projects for it: after a local run they are in `~/.cache/psalm-ecosystem-diff/psalm-plugin-symfony/apps/`. When no project uses the feature, only a test proves the change.
-
-A pull request from a fork cannot get a comment from the automatic run. Its report is in the job summary.
