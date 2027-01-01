@@ -90,10 +90,14 @@ final class ContainerHandler implements AfterMethodCallAnalysisInterface, AfterC
         }
 
         if (!self::$containerMeta) {
-            if ($event->getReturnTypeCandidate() && $firstArg->value instanceof ClassConstFetch) {
+            $candidate = $event->getReturnTypeCandidate();
+            if ($candidate && $firstArg->value instanceof ClassConstFetch) {
                 $className = (string) $firstArg->value->class->getAttribute('resolvedName');
                 if (!in_array($className, ['self', 'parent', 'static'])) {
-                    $event->setReturnTypeCandidate(new Union([new TNamedObject($className)]));
+                    $serviceType = new Union([new TNamedObject($className)]);
+                    if (!$codebase->isTypeContainedByType($candidate, $serviceType)) {
+                        $event->setReturnTypeCandidate($serviceType);
+                    }
                 }
             }
 
